@@ -11,6 +11,11 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **The record names Ghost's declined checks.** When Ghost reports checks as declined (switched off by Warden's
+  `--no-*` flags or opt-in and not requested), the run's notes now say so once, with their names, and that a clean
+  Ghost result covers only the checks that ran. Declined checks still never reach `unmeasured` and the decision is
+  unchanged. Reason: the CIRCUIT benchmark of 2026-11-29 found ACCEPT records with seven declined Ghost checks that
+  nothing in the outcome mentioned. New `tests/test_ghost_declined_note.py`; no test edited.
 - **Suite results name every test.** The pytest plugin now records each test's id and outcome (`passed`, `failed`,
   `error`, `skipped`, `xfailed`, `xpassed`) and the pytest runner's result carries them as
   `PytestSuiteRun.test_outcomes`, sorted by id. A setup failure is the test's own id; a teardown or collection failure

@@ -311,6 +311,8 @@ class TagTeam:
         self._baseline_last: Optional[dict] = None
         self._baseline_seen = False
         self._info: list[str] = []
+        #: The note naming Ghost's declined checks is written once per run (see `_absorb_ghost`).
+        self._declined_noted = False
         self._unproven = self._unproven_instruments() if self.allow_uncommitted_instruments else []
         self._skipped: list[str] = []
         self._skipped_more = 0
@@ -1114,6 +1116,14 @@ class TagTeam:
             "declined": [_plain(d, 40) for d in (getattr(found, "declined", ()) or ())][:20],
             "baseline": getattr(found, "baseline", None),
         }
+        declined = self._ghost_info["declined"]
+        if declined and not self._declined_noted:
+            # Said once per run (CIRCUIT benchmark 2026-11-29): declined checks never reach `unmeasured`, so an
+            # ACCEPT would otherwise read as a full Ghost scan.
+            self._declined_noted = True
+            self._notes.append("Ghost declined these of its own checks (requested off by Warden or opt-in and not "
+                               "requested): " + ", ".join(declined) + ". A clean Ghost result covers only the checks "
+                               "that ran; declined checks are not counted as unmeasured.")
         if self._ghost_gaps:
             self._notes.append("Ghost scan has gaps, so Ghost is counted as partly measured: "
                                + "; ".join(self._ghost_gaps[:5]) + ("; and more" if len(self._ghost_gaps) > 5 else ""))
