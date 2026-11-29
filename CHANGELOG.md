@@ -11,6 +11,16 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Subtests are named.** pytest reports each unittest `subTest` under its parent's id, so on a project with
+  subtests the plugin gave no test names at all (an id repeated), and the Judge could compare nothing by name. A
+  subtest is now `<parent id> [subtest <message and parameters>]`, with ` #n` only when a label repeats; the names agree
+  with the counts. Found by the held-out re-test of 2026-11-29 (three of four projects lost their names this way). New
+  `tests/test_subtest_names.py`; no test edited.
+- **The claim test keeps the target's `pythonpath`.** `suite.target_pythonpath` reads the `pythonpath` setting from the
+  first settings file pytest would use (pytest.ini, .pytest.ini, pyproject.toml, tox.ini, setup.cfg), keeps folders
+  inside the target only, and `run_claim_test` writes them into the claim test's own settings. Before, a claim test for a
+  src-layout project could not import the code and errored before and after every change. New
+  `tests/test_claim_test_settings.py`; no test edited.
 - **`--ghost-external PACKAGE`** (repeatable): passed to Ghost as `--external` (ghost_tools 1.11.0), so a guarded
   import of a package the operator declares third-party is not an unchecked boundary gap. The run's notes name the
   packages; only a top-level name is accepted (usage error otherwise). Reason: the CIRCUIT benchmark of 2026-11-29
