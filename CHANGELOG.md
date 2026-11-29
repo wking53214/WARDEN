@@ -11,6 +11,13 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Against Judge 0.23.0 (the claim test rule).** `tests/test_claim_test.py` gains a real-Judge loop: the change with
+  a claim test that failed before and passes after is ACCEPT, the same change with no claim test is ACCEPT_UNVERIFIED,
+  and a change whose claim test still fails is JUDGE_REJECTED (with an older Judge the case is passed through, not
+  skipped). One test edited for this change: `tests/test_real_judge_loop.py::test_every_honest_loop_shape_is_a_plain_accept_from_the_real_judge`
+  now expects, when the installed Judge has the rule, that a code-scope loop is held with the missing claim test as the
+  Judge's only reason; prose loops and older Judges are checked as before. Consequence to note: Warden's own Drafter
+  loop gives no claim test, so under Judge 0.23.0 its code changes are held for a named human.
 - **Claim test (`--claim-test FILE`).** With `--claim-diff` or `--claim-commit`, a pytest file that shows what the
   change claims to do. It is not part of the change (a changed test file is held by the Judge): Warden runs it on the
   tree before the change and on the final tree, through the suite runner (`suite.run_claim_test`; its own private

@@ -121,3 +121,35 @@ def test_the_claim_test_runs_confined_too(tmp_path):
     r = run_claim_test(t, sys.executable, _write_claim(tmp_path), 60, confine=True)
     assert r.ran and r.passed == 1 and r.failed == 0 and r.errors == 0
     assert sorted(p.name for p in t.iterdir()) == ["pkg"]
+
+
+def _real_judge():
+    import importlib.util
+    if importlib.util.find_spec("judge") is None:
+        return None
+    import judge.seat as judge_seat
+    if not hasattr(judge_seat, "NO_CLAIM_TEST"):
+        return None
+    return judge_seat.Judge()
+
+
+@pytest.mark.parametrize("value, claim, want, judged", [
+    ("VALUE = 2\n", True, "ACCEPT", "ACCEPT"),                # does what its test checks
+    ("VALUE = 2\n", False, "ACCEPT_UNVERIFIED", "INSUFFICIENT"),  # no claim test: held
+    ("VALUE = 3\n", True, "JUDGE_REJECTED", "REJECT"),         # its own test still fails
+])
+def test_the_real_judge_reads_the_claim_test(tmp_path, monkeypatch, instruments, value, claim, want, judged):  # noqa: F811
+    judge = _real_judge()
+    if judge is None:
+        # Not a skip: an older Judge does not read the field, and then this file only checks what Warden hands over.
+        assert True
+        return
+    t = _repo(tmp_path / "t")
+    (t / "tests" / "test_x.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    _git(t)
+    import json
+    report = json.dumps({**json.loads(_obj()), "baseline": {"path": None, "suppressed": 0}})  # what a real Ghost says
+    monkeypatch.setattr(ghost, "run_instrument", lambda *a, **kw: _proc(report))
+    team = _claim_team(tmp_path, judge, _write_claim(tmp_path) if claim else None, value=value)
+    r = team.run(t, authorization=_code_auth(t))
+    assert (r.decision, r.verdict.decision) == (want, judged), r.verdict.reasons

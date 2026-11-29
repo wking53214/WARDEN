@@ -142,6 +142,13 @@ def test_every_honest_loop_shape_is_a_plain_accept_from_the_real_judge(tmp_path,
     team = _team(real_judge, make_drafter(), make_finisher() if make_finisher else None)
     result = team.run(tmp_path, authorization=_auth(tmp_path, scope), findings=_found((DEAD,)))
     reasons = tuple(result.verdict.reasons) if result.verdict else ()
+    import judge.seat as judge_seat
+    needs_claim = getattr(judge_seat, "NO_CLAIM_TEST", None)
+    if scope == "code" and needs_claim:
+        # Judge 0.23.0: a code change with no claim test is held, and that is the only reason these honest loops get.
+        assert result.decision == "ACCEPT_UNVERIFIED", (result.decision, result.reason, reasons)
+        assert result.verdict.decision == "INSUFFICIENT" and reasons == (needs_claim,), reasons
+        return
     assert result.decision == "ACCEPT", (result.decision, result.reason, reasons)
     assert result.verdict.decision == "ACCEPT", reasons
     assert not any("contradict" in r or "trustworthy" in r or "cannot tell" in r for r in reasons), reasons
