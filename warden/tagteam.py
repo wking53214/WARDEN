@@ -227,6 +227,7 @@ class TagTeam:
         record_suite_environment: bool = False,
         confine_suite: bool = False,
         claim_test: Optional[Path] = None,
+        ghost_external: Sequence[str] = (),
     ) -> None:
         #: Let an instrument root that is not a git checkout with a readable version run (see
         #: `isolation.verify_root`). Off: such a root is refused. On: it runs, the run record says so, and the run
@@ -273,6 +274,9 @@ class TagTeam:
         #: The claim test (`--claim-test`): a test file given beside a claimed change, run on the starting tree and on
         #: the final tree and handed to the Judge as `Evidence.claim_test` (CNS 4.3.0). None: no claim test was given.
         self.claim_test = Path(claim_test) if claim_test is not None else None
+        #: Packages the operator declares third-party for Ghost (`--ghost-external`; Ghost's `--external`), so a guarded
+        #: import of one is not an unchecked boundary. Named in the notes of every run that uses them.
+        self.ghost_external = tuple(ghost_external)
 
     def run(
         self,
@@ -376,6 +380,10 @@ class TagTeam:
             # Always taken: a run that does not end accepted puts the tree back to this.
             self._start = Snapshot(target)
             self._baseline_fp = _fingerprint(target)
+            if self.ghost_external:
+                self._notes.append("Ghost was told these packages are third-party, so a guarded import of one is not "
+                                   "counted as an unchecked boundary (--ghost-external, the operator's choice): "
+                                   + ", ".join(self.ghost_external) + ".")
             if self.claim_test is not None:
                 # Before anything is applied: a claim test that already passes here shows nothing about the change.
                 self._claim_before = self._claim_run(target, python, "before the change")
@@ -1083,7 +1091,8 @@ class TagTeam:
             with watch(target, "Ghost Tools"):
                 found = ghost_scan(target, ghost_tools_root=self.ghost_tools_root, python=python,
                                    ghost_timeout=self.ghost_timeout, joins=self.joins,
-                                   allow_uncommitted=self.allow_uncommitted_instruments)
+                                   allow_uncommitted=self.allow_uncommitted_instruments,
+                                   **({"externals": self.ghost_external} if self.ghost_external else {}))
             self._absorb_ghost(found)
             blind = getattr(found, "blind", None)
             logger.info("ghost scan: %d finding(s)%s", len(found), f", BLIND: {blind}" if blind else "")

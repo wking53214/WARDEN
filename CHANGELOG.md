@@ -11,6 +11,12 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **`--ghost-external PACKAGE`** (repeatable): passed to Ghost as `--external` (ghost_tools 1.11.0), so a guarded
+  import of a package the operator declares third-party is not an unchecked boundary gap. The run's notes name the
+  packages; only a top-level name is accepted (usage error otherwise). Reason: the CIRCUIT benchmark of 2026-11-29
+  found Ghost's boundary gap holding every change on real libraries with optional imports. New
+  `tests/test_ghost_external.py`; `docs/STABILITY_v1.md` and `docs/WHAT_WORKS.md` list it; no test edited. The
+  pinned ghost_tools (`491b870`) does not know `--external`; the pin moves when ghost_tools releases it.
 - **Skip messages.** The pytest runner's result carries `skip_reasons`: for each skipped test (the same ids as
   `test_outcomes`, a collection skip ending " [collect]"; an xfail is not a skip), pytest's own skip message, one line,
   cut to 200 characters. An older or garbled plugin file gives None and the counts stand. Reason: the CIRCUIT
