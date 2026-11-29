@@ -11,6 +11,15 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Claim test (`--claim-test FILE`).** With `--claim-diff` or `--claim-commit`, a pytest file that shows what the
+  change claims to do. It is not part of the change (a changed test file is held by the Judge): Warden runs it on the
+  tree before the change and on the final tree, through the suite runner (`suite.run_claim_test`; its own private
+  folder and empty pytest settings; confined under `--isolate-seats`), and hands its sha256 and both results to the
+  Judge as `Evidence.claim_test` (CNS 4.3.0; under an older CNS the record notes that the Judge was not told).
+  Reason: the CIRCUIT benchmark of 2026-11-29 found a fix, a comment-only patch and a wrong patch all ACCEPTed on one
+  bug. New `tests/test_claim_test.py`; `docs/STABILITY_v1.md` and `docs/WHAT_WORKS.md` list the option. One test
+  edited for this change: `tests/test_ghost_severity.py::_evidence_without_ghost_severity` now copies each field's
+  `kw_only` flag, because the new keyword-only field broke its rebuilt shape; nothing else in it changed.
 - **The record names Ghost's declined checks.** When Ghost reports checks as declined (switched off by Warden's
   `--no-*` flags or opt-in and not requested), the run's notes now say so once, with their names, and that a clean
   Ghost result covers only the checks that ran. Declined checks still never reach `unmeasured` and the decision is

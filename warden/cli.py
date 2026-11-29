@@ -547,6 +547,11 @@ def _main(argv: list[str] | None) -> int:
                           "and mode changes are refused, not guessed. Cannot be combined with --drafter")
     p_t.add_argument("--claim-subject", default=None, metavar="TEXT", help="with --claim-diff: what the change is")
     p_t.add_argument("--claim-author", default=None, metavar="TEXT", help="with --claim-diff: who made the change")
+    p_t.add_argument("--claim-test", type=Path, default=None, metavar="FILE",
+                     help="with --claim-diff or --claim-commit: a pytest file that shows what the change claims to do. "
+                          "It is not part of the change: Warden runs it on the tree before the change and on the final "
+                          "tree, and hands both results to the Judge (Evidence.claim_test). The Judge reads 'failed "
+                          "before, passed after' as the change doing what the test checks, and nothing more")
     p_t.add_argument("--judge", default=None, metavar="MODULE:FACTORY",
                      help="at the end, once: reads the evidence and decides ACCEPT or REJECT. "
                           "Without one, a run cannot be ACCEPTed, only ACCEPT_UNVERIFIED")
@@ -961,6 +966,12 @@ def _claim_problem(args) -> str:
     """The reason the --claim-* options cannot be used as given, or empty. The claim seat and --drafter both fill
     the Drafter seat, so naming both is a usage error; so is naming the change twice or half."""
     claiming = args.claim_commit is not None or args.claim_diff is not None
+    claim_test = getattr(args, "claim_test", None)
+    if claim_test is not None:
+        if not claiming:
+            return "--claim-test goes with --claim-diff or --claim-commit"
+        if Path(claim_test).suffix != ".py" or not Path(claim_test).is_file():
+            return f"--claim-test needs an existing .py file; {str(claim_test)!r} is not one"
     if not claiming:
         if args.claim_repo is not None:
             return "--claim-repo goes with --claim-commit"
@@ -1013,7 +1024,8 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                    allow_uncommitted_instruments=getattr(args, "allow_uncommitted_instruments", False),
                    suite_always=bool(getattr(args, "suite_always", False)),
                    chronicle_entries=earlier, reuse_chronicle_suite=bool(getattr(args, "reuse_chronicle_suite", False)),
-                   record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats)
+                   record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats,
+                   claim_test=(Path(args.claim_test).resolve() if getattr(args, "claim_test", None) else None))
     # A seat that print()s, or writes straight to file descriptor 1, must not corrupt the JSON on stdout.
     with runstate.stdout_to_stderr():
         result = team.run(args.path, authorization=auth, findings=findings)

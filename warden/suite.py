@@ -42,7 +42,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 from cns.suite import SuiteRun  # the shared row: cns 2.0.0
 
 from . import sandbox
@@ -333,7 +333,33 @@ def run_suite(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, runne
     return run
 
 
-def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, confine: bool = False) -> SuiteRun:
+def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float = DEFAULT_TIMEOUT,
+                   confine: bool = False) -> SuiteRun:
+    """Run one claim test file against the target, the way the target's suite is run, and return what pytest reported.
+
+    The file is the claimant's, given beside the change, never part of it (a changed test file is held by the Judge).
+    It is copied into a private folder outside the target, so the target's tree is not touched and its own pytest
+    settings and conftest files do not apply; the target is the working directory, so its packages import as they do
+    for its own suite. The count comes from Warden's plugin and pytest's exit status, as for the suite.
+    """
+    with tempfile.TemporaryDirectory(prefix="warden-claim-") as folder:
+        copy = Path(folder) / f"test_warden_claim_{secrets.token_hex(4)}.py"
+        copy.write_bytes(Path(claim_file).read_bytes())
+        # An empty settings file of its own pins pytest's root to this folder, so pytest neither reads the target's
+        # settings nor looks in the folders above (which a confined run may not read).
+        ini = Path(folder) / "pytest.ini"
+        ini.write_text("[pytest]\n", encoding="utf-8")
+        logger.info("claim test: running %s against %s", claim_file, target)
+        # The folder is Warden's own and outside the target; pytest may write beside the copied file (bytecode of the
+        # rewritten test), so a confined run may write there too. Nothing in the target becomes writable.
+        return _run_pytest(target, python, timeout, confine=confine,
+                           paths=("-c", str(ini), "--rootdir", folder, str(copy)),
+                           extra_read=(folder,), extra_write=(folder,))
+
+
+def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, confine: bool = False,
+                paths: Sequence[str] = (), extra_read: Sequence[str] = (),
+                extra_write: Sequence[str] = ()) -> SuiteRun:
     """Run the target's tests and read pytest's own result, never its printed text.
 
     The result is pytest's exit status plus a count file written by a plugin Warden loads (see
@@ -362,6 +388,7 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
         env["PYTHONPATH"] = os.pathsep.join([p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
                                             + [str(private_dir)])
         argv = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", plugin]
+        argv += list(paths)  # empty for the target's own suite; one claim test file for `run_claim_test`
         scratch: Optional[str] = None
         made: list[Path] = []
         if confine:
@@ -380,8 +407,8 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
                     made.append(folder)
             import warden
             request = {"argv": [exe, *argv[1:]], "env": env, "scratch": scratch,
-                       "read": [str(target), str(private_dir), *_python_reads(python, env)],
-                       "write": [str(private_dir), *(str(Path(target) / n) for n in CACHE_DIRS)]}
+                       "read": [str(target), str(private_dir), *extra_read, *_python_reads(python, env)],
+                       "write": [str(private_dir), *extra_write, *(str(Path(target) / n) for n in CACHE_DIRS)]}
             argv = [sys.executable, "-I", "-c", _BOOT.format(root=str(Path(warden.__file__).resolve().parents[1])),
                     json.dumps(request)]
         try:
