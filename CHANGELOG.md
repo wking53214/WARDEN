@@ -11,6 +11,12 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Skip messages.** The pytest runner's result carries `skip_reasons`: for each skipped test (the same ids as
+  `test_outcomes`, a collection skip ending " [collect]"; an xfail is not a skip), pytest's own skip message, one line,
+  cut to 200 characters. An older or garbled plugin file gives None and the counts stand. Reason: the CIRCUIT
+  benchmark of 2026-11-29 found tqdm's skips for missing optional packages holding every change; Judge 0.25.0 reads
+  the messages to tell `pytest.importorskip` for a missing package from any other skip. New `tests/test_skip_reasons.py`;
+  no test edited.
 - **Against Judge 0.23.0 (the claim test rule).** `tests/test_claim_test.py` gains a real-Judge loop: the change with
   a claim test that failed before and passes after is ACCEPT, the same change with no claim test is ACCEPT_UNVERIFIED,
   and a change whose claim test still fails is JUDGE_REJECTED (with an older Judge the case is passed through, not

@@ -68,6 +68,13 @@ _FAILED = []  # the ids of the first tests that failed or errored, so the record
 _OUTCOMES = {}  # every test id and its outcome, so the Judge can compare the tests by name, not only by count
 _NAMES = {"ok": True}  # False once an id is reported twice or there are too many: then no names are given at all
 _MAX_NAMED = 100000
+_SKIPS = {}  # every skipped test id (as named in _OUTCOMES) and pytest's own skip message, so the Judge can tell why
+
+
+def _skip(nodeid, report):
+    longrepr = getattr(report, "longrepr", None)
+    text = longrepr[2] if isinstance(longrepr, tuple) and len(longrepr) == 3 else str(longrepr or "")
+    _SKIPS[str(nodeid)] = " ".join(str(text).split())[:200]
 
 
 def _name(nodeid, outcome):
@@ -97,6 +104,7 @@ def pytest_collectreport(report):
     elif report.skipped:
         _COUNTS["skipped"] += 1
         _name(report.nodeid + " [collect]", "skipped")
+        _skip(report.nodeid + " [collect]", report)
 
 
 def pytest_runtest_logreport(report):
@@ -114,6 +122,8 @@ def pytest_runtest_logreport(report):
             word = "xfailed" if wasxfail else "skipped"
             _COUNTS[word] += 1
             _name(report.nodeid, word)
+            if not wasxfail:
+                _skip(report.nodeid, report)
     elif report.when == "setup":
         if report.failed:
             _COUNTS["errors"] += 1
@@ -122,6 +132,7 @@ def pytest_runtest_logreport(report):
         elif report.skipped:
             _COUNTS["skipped"] += 1
             _name(report.nodeid, "skipped")
+            _skip(report.nodeid, report)
     elif report.when == "teardown" and report.failed:
         _COUNTS["errors"] += 1
         _note_failed(report)
@@ -134,7 +145,8 @@ def pytest_sessionfinish(session, exitstatus):
         return
     body = {"nonce": os.environ.get("WARDEN_SUITE_NONCE"), "exitstatus": int(exitstatus),
             "collected": _STATE["collected"], "failed_ids": _FAILED, **_COUNTS,
-            "test_outcomes": sorted(_OUTCOMES.items()) if _NAMES["ok"] else None}
+            "test_outcomes": sorted(_OUTCOMES.items()) if _NAMES["ok"] else None,
+            "skip_reasons": sorted(_SKIPS.items()) if _NAMES["ok"] else None}
     tmp = path + ".part"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(body, handle)
@@ -217,6 +229,11 @@ def _read_report(path: Path, nonce: str) -> Optional[dict]:
                                             for e in named)):
         named = None  # not given (an older plugin, a repeated id, too many tests) or garbled: the counts still stand
     data["test_outcomes"] = None if named is None else tuple((e[0], e[1]) for e in named)
+    why = data.get("skip_reasons")
+    if not (isinstance(why, list) and all(isinstance(e, list) and len(e) == 2 and all(isinstance(x, str) for x in e)
+                                          for e in why)):
+        why = None  # an older plugin or garbled: the skips are still counted, their reasons are simply not known
+    data["skip_reasons"] = None if why is None else tuple((e[0], _plain(e[1], 200)) for e in why)
     return data
 
 
@@ -243,6 +260,9 @@ class PytestSuiteRun(SuiteRun):
     #: tests by name and see one removed and another added. None: not known (a repeated id, or over 100,000 tests).
     #: A setup failure is the test's own id; a teardown or collection failure gets " [teardown]" or " [collect]".
     test_outcomes: Optional[tuple[tuple[str, str], ...]] = None
+    #: Every skipped test's id (as in `test_outcomes`) and pytest's own skip message, cut to 200 characters, so the
+    #: Judge can tell a skip for a missing optional package from any other. None: not known.
+    skip_reasons: Optional[tuple[tuple[str, str], ...]] = None
 
     def describe(self) -> str:
         text = super().describe()
@@ -456,7 +476,7 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
     return PytestSuiteRun(ran=True, passed=report["passed"], failed=report["failed"], errors=report["errors"],
                           skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
                           exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
-                          test_outcomes=report["test_outcomes"])
+                          test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"])
 
 
 def _refused_write(stdout: str, stderr: str) -> bool:
