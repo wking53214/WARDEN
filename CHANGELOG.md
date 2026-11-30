@@ -11,6 +11,7 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Pins move to CNS v4.4.0.** CNS `v4.3.0` to `v4.4.0` (`3c33217`), ghost_tools to `09612f9` (1.11.0), SWIZZLE to `c55b4dc` and ASSAY to `f16c2ec`, in `pyproject.toml`, `.github/workflows/tests.yml` and `STACK.md`. Why: Warden 1.0.0 required CNS `v4.3.0`, so pip could not install it beside a repository that requires `v4.4.0` (WATCHER_MCU). The JUDGE pin is unchanged and moves when Judge's own PR merges.
 - **`--claim-test` needs isolation.** With `--no-isolation` it is a usage error: unconfined, a claim test could write
   pytest settings above the target that change how both suite runs collect (the independent review's re-check, S2).
   New case in `tests/test_claim_test.py`; no test edited.
