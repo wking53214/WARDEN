@@ -425,7 +425,7 @@ def target_pythonpath(target: Path) -> list[str]:
 
 
 def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float = DEFAULT_TIMEOUT,
-                   confine: bool = False) -> SuiteRun:
+                   confine: bool = False, data: Optional[bytes] = None) -> SuiteRun:
     """Run one claim test file against the target, the way the target's suite is run, and return what pytest reported.
 
     The file is the claimant's, given beside the change, never part of it (a changed test file is held by the Judge).
@@ -435,7 +435,7 @@ def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float =
     """
     with tempfile.TemporaryDirectory(prefix="warden-claim-") as folder:
         copy = Path(folder) / f"test_warden_claim_{secrets.token_hex(4)}.py"
-        copy.write_bytes(Path(claim_file).read_bytes())
+        copy.write_bytes(data if data is not None else Path(claim_file).read_bytes())
         # An empty settings file of its own pins pytest's root to this folder, so pytest neither reads the target's
         # settings nor looks in the folders above (which a confined run may not read).
         ini = Path(folder) / "pytest.ini"
@@ -448,12 +448,12 @@ def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float =
         # rewritten test), so a confined run may write there too. Nothing in the target becomes writable.
         return _run_pytest(target, python, timeout, confine=confine,
                            paths=("-c", str(ini), "--rootdir", folder, str(copy)),
-                           extra_read=(folder,), extra_write=(folder,))
+                           extra_read=(folder,), extra_write=(folder,), target_writes=False)
 
 
 def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, confine: bool = False,
                 paths: Sequence[str] = (), extra_read: Sequence[str] = (),
-                extra_write: Sequence[str] = ()) -> SuiteRun:
+                extra_write: Sequence[str] = (), target_writes: bool = True) -> SuiteRun:
     """Run the target's tests and read pytest's own result, never its printed text.
 
     The result is pytest's exit status plus a count file written by a plugin Warden loads (see
@@ -494,7 +494,7 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
                     else f"the interpreter {python!r} was not found"))
             scratch = tempfile.mkdtemp(prefix="warden-suite-scratch-")
             env["TMPDIR"] = scratch
-            for name in CACHE_DIRS:  # a rule can only name a folder that exists
+            for name in (CACHE_DIRS if target_writes else ()):  # a rule can only name a folder that exists
                 folder = Path(target) / name
                 if not folder.exists():
                     folder.mkdir()
@@ -502,7 +502,10 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
             import warden
             request = {"argv": [exe, *argv[1:]], "env": env, "scratch": scratch,
                        "read": [str(target), str(private_dir), *extra_read, *_python_reads(python, env)],
-                       "write": [str(private_dir), *extra_write, *(str(Path(target) / n) for n in CACHE_DIRS)]}
+                       # The claim test may write nothing in the target, not even its cache folders (upgrade review
+                       # S3: a marker left there carried state from the run before the change to the run after it).
+                       "write": [str(private_dir), *extra_write,
+                                 *((str(Path(target) / n) for n in CACHE_DIRS) if target_writes else ())]}
             argv = [sys.executable, "-I", "-c", _BOOT.format(root=str(Path(warden.__file__).resolve().parents[1])),
                     json.dumps(request)]
         try:

@@ -272,7 +272,7 @@ class TagTeam:
         #: Run the target's own suite closed in by the operating system (`--isolate-seats`; see `suite.run_suite`).
         self.confine_suite = confine_suite
         #: The claim test (`--claim-test`): a test file given beside a claimed change, run on the starting tree and on
-        #: the final tree and handed to the Judge as `Evidence.claim_test` (CNS 4.3.0). None: no claim test was given.
+        #: the final tree and handed to the Judge as `Evidence.claim_test` (CNS 4.4.0). None: no claim test was given.
         self.claim_test = Path(claim_test) if claim_test is not None else None
         #: Packages the operator declares third-party for Ghost (`--ghost-external`; Ghost's `--external`), so a guarded
         #: import of one is not an unchecked boundary. Named in the notes of every run that uses them.
@@ -324,6 +324,7 @@ class TagTeam:
         #: The claim test's result on the starting tree, and the file's digest (see `_claim_run`).
         self._claim_before: Optional[dict] = None
         self._claim_sha = ""
+        self._claim_bytes: Optional[bytes] = None
         self._unproven = self._unproven_instruments() if self.allow_uncommitted_instruments else []
         self._skipped: list[str] = []
         self._skipped_more = 0
@@ -411,7 +412,7 @@ class TagTeam:
             decision, said = "INCONCLUSIVE", str(err)
             self._down.add("ghost")
         elif isinstance(err, SuiteChangedSource):
-            decision, said = "INCONCLUSIVE", f"The run stopped: {SOURCE_CHANGED_NOTE}."
+            decision, said = "INCONCLUSIVE", f"The run stopped: {str(err) or SOURCE_CHANGED_NOTE}."
             self._down.add("suite")
         elif isinstance(err, runstate.SeatTimedOut):
             decision = "ERROR"
@@ -548,7 +549,7 @@ class TagTeam:
             if "claim_test" in {f.name for f in dataclasses.fields(Evidence)}:
                 extra["claim_test"] = {"sha256": self._claim_sha, "before": self._claim_before, "after": claim_after}
             else:
-                notes.append("The claim test ran, but this CNS has no Evidence.claim_test field (CNS 4.3.0 adds it), "
+                notes.append("The claim test ran, but this CNS has no Evidence.claim_test field (CNS 4.4.0 adds it), "
                              "so the Judge was not told its result.")
         if "edit_sources" in {f.name for f in dataclasses.fields(Evidence)}:
             # CNS 4.2.0 and later: one label per listed edit, so the Judge can tell a cycle's edit from a finishing one
@@ -1263,22 +1264,28 @@ class TagTeam:
     def _claim_run(self, target: Path, python: str, when: str) -> dict:
         """Run the claim test once and return its result as plain data for `Evidence.claim_test`. Never raises for a
         test that fails or cannot run: that is the answer, recorded as such."""
-        try:
-            data = self.claim_test.read_bytes()  # type: ignore[union-attr]
-        except OSError as exc:
-            self._notes.append(f"Claim test {when}: the file could not be read ({exc}).")
-            return {"ran": False, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "xfailed": 0,
-                    "exit_code": None, "reason": f"the claim test file could not be read: {_plain(str(exc), 120)}"}
-        self._claim_sha = hashlib.sha256(data).hexdigest()
-        source_before = _source_hash(target)
+        if self._claim_bytes is None:
+            # Read once (upgrade review S1): both runs use these bytes, so the sha256 the Judge is told names the
+            # file that ran, even if the file on disk changes during the run.
+            try:
+                self._claim_bytes = self.claim_test.read_bytes()  # type: ignore[union-attr]
+            except OSError as exc:
+                self._notes.append(f"Claim test {when}: the file could not be read ({exc}).")
+                return {"ran": False, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "xfailed": 0, "xpassed": 0,
+                        "exit_code": None, "reason": f"the claim test file could not be read: {_plain(str(exc), 120)}"}
+            self._claim_sha = hashlib.sha256(self._claim_bytes).hexdigest()
+        # The whole tree, tests included (upgrade review S2): a claim test that edits any file of the target stops
+        # the run, whether or not the run is confined.
+        tree_before = _fingerprint(target)
         run = run_claim_test(target, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
-                             **({"confine": True} if self.confine_suite else {}))
+                             data=self._claim_bytes, **({"confine": True} if self.confine_suite else {}))
         self._notes.append(f"Claim test {when} (sha256 {self._claim_sha[:12]}): {run.describe()}.")
-        if _source_hash(target) != source_before:
-            self._notes.append(f"Claim test: {SOURCE_CHANGED_NOTE}.")
-            raise SuiteChangedSource(SOURCE_CHANGED_NOTE)
+        if _fingerprint(target) != tree_before:
+            self._notes.append("Claim test: the claim test changed files of the target while it ran; nothing it "
+                               "showed can be used.")
+            raise SuiteChangedSource("the claim test changed files of the target while it ran")
         return {"ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
-                "skipped": run.skipped, "xfailed": run.xfailed, "exit_code": run.exit_code,
+                "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
                 "reason": _plain(run.reason or "", 160)}
 
     def _environment(self, target: Path, python: str) -> Optional[dict]:

@@ -11,6 +11,14 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Claim test fixes from the independent review of the upgrade** (CIRCUIT-benchmark runs/REVIEW-upgrade.md): the file
+  is read once and both runs use those bytes, so the sha256 the Judge is told names what ran (S1); a claim test that
+  changes any file of the target, tests included, stops the run as INCONCLUSIVE (S2; it was a source-only check); a
+  confined claim test may write nothing in the target, not even its cache folders (S3); the claim result carries
+  `xpassed`. The CNS that carries `Evidence.claim_test` is 4.4.0 (4.3.0 on CNS `main` lacks it). New
+  `tests/test_claim_test_review_fixes.py`; no test edited. Still open (S6): the Judge pinned for Warden's CI is older
+  than the claim test rule, so `tests/test_claim_test.py`'s real-Judge cases pass through there; the pin moves with the
+  release.
 - **Subtests are named.** pytest reports each unittest `subTest` under its parent's id, so on a project with
   subtests the plugin gave no test names at all (an id repeated), and the Judge could compare nothing by name. A
   subtest is now `<parent id> [subtest <message and parameters>]`, with ` #n` only when a label repeats; the names agree
@@ -46,7 +54,7 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
   change claims to do. It is not part of the change (a changed test file is held by the Judge): Warden runs it on the
   tree before the change and on the final tree, through the suite runner (`suite.run_claim_test`; its own private
   folder and empty pytest settings; confined under `--isolate-seats`), and hands its sha256 and both results to the
-  Judge as `Evidence.claim_test` (CNS 4.3.0; under an older CNS the record notes that the Judge was not told).
+  Judge as `Evidence.claim_test` (CNS 4.4.0; under an older CNS the record notes that the Judge was not told).
   Reason: the CIRCUIT benchmark of 2026-11-29 found a fix, a comment-only patch and a wrong patch all ACCEPTed on one
   bug. New `tests/test_claim_test.py`; `docs/STABILITY_v1.md` and `docs/WHAT_WORKS.md` list the option. One test
   edited for this change: `tests/test_ghost_severity.py::_evidence_without_ghost_severity` now copies each field's
