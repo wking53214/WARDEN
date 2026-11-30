@@ -68,6 +68,8 @@ _FAILED = []  # the ids of the first tests that failed or errored, so the record
 _OUTCOMES = {}  # every test id and its outcome, so the Judge can compare the tests by name, not only by count
 _NAMES = {"ok": True}  # False once an id is reported twice or there are too many: then no names are given at all
 _MAX_NAMED = 100000
+import re
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
 _SUBTESTS = {}  # how many subtest reports each (test id, label) has had, so each subtest gets its own stable name
 
 
@@ -80,6 +82,9 @@ def _subtest_id(report):
     msg = getattr(ctx, "msg", None)
     params = ", ".join(f"{k}={v}" for k, v in sorted((getattr(ctx, "kwargs", None) or {}).items()))
     label = " ".join(x for x in (str(msg) if msg is not None else "", params) if x)
+    # An object's default repr carries its memory address (`<function f at 0x7f...>`), which differs on every run;
+    # without this the same subtest gets a new name each run and reads as a test removed and another added.
+    label = _ADDRESS.sub(" at 0x?", label)
     key = (str(report.nodeid), label)
     _SUBTESTS[key] = _SUBTESTS.get(key, 0) + 1
     seen = _SUBTESTS[key]

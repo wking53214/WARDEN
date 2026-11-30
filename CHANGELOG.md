@@ -14,7 +14,9 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 - **Subtests are named.** pytest reports each unittest `subTest` under its parent's id, so on a project with
   subtests the plugin gave no test names at all (an id repeated), and the Judge could compare nothing by name. A
   subtest is now `<parent id> [subtest <message and parameters>]`, with ` #n` only when a label repeats; the names agree
-  with the counts. Found by the held-out re-test of 2026-11-29 (three of four projects lost their names this way). New
+  with the counts. Found by the held-out re-test of 2026-11-29 (three of four projects lost their names this way). A
+  memory address in a parameter's repr (`<function f at 0x7f...>`) is written `at 0x?`, since it differs on every run
+  (found by the re-run: the same subtests read as removed and added, and a real fix was REJECTed). New
   `tests/test_subtest_names.py`; no test edited.
 - **The claim test keeps the target's `pythonpath`.** `suite.target_pythonpath` reads the `pythonpath` setting from the
   first settings file pytest would use (pytest.ini, .pytest.ini, pyproject.toml, tox.ini, setup.cfg), keeps folders

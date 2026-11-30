@@ -44,3 +44,17 @@ def test_subtests_are_named_and_agree_with_the_counts(tmp_path):
 def test_the_same_suite_gets_the_same_names_twice(tmp_path):
     (tmp_path / "test_s.py").write_text(SRC, encoding="utf-8")
     assert run_suite(tmp_path, sys.executable, 120).test_outcomes == run_suite(tmp_path, sys.executable, 120).test_outcomes
+
+
+def test_a_parameter_whose_repr_holds_an_address_gets_the_same_name_every_run(tmp_path):
+    """From the held-out re-run: a subtest parameter that is a function had its memory address in the name, so the
+    same subtest looked removed and re-added between the starting and final runs."""
+    (tmp_path / "test_f.py").write_text(
+        "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_f(self):\n"
+        "        for f in (lambda: 1, lambda: 2):\n            with self.subTest(factory=f):\n"
+        "                self.assertTrue(f())\n", encoding="utf-8")
+    first = run_suite(tmp_path, sys.executable, 120).test_outcomes
+    second = run_suite(tmp_path, sys.executable, 120).test_outcomes
+    assert first == second
+    names = [t for t, _ in first if "[subtest" in t]
+    assert len(names) == 2 and all("0x?" in n for n in names) and sum(n.endswith(" #2]") for n in names) == 1
