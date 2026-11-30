@@ -11,6 +11,9 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **`--claim-test` needs isolation.** With `--no-isolation` it is a usage error: unconfined, a claim test could write
+  pytest settings above the target that change how both suite runs collect (the independent review's re-check, S2).
+  New case in `tests/test_claim_test.py`; no test edited.
 - **Claim test fixes from the independent review of the upgrade** (CIRCUIT-benchmark runs/REVIEW-upgrade.md): the file
   is read once and both runs use those bytes, so the sha256 the Judge is told names what ran (S1); a claim test that
   changes any file of the target, tests included, stops the run as INCONCLUSIVE (S2; it was a source-only check); a

@@ -153,3 +153,11 @@ def test_the_real_judge_reads_the_claim_test(tmp_path, monkeypatch, instruments,
     team = _claim_team(tmp_path, judge, _write_claim(tmp_path) if claim else None, value=value)
     r = team.run(t, authorization=_code_auth(t))
     assert (r.decision, r.verdict.decision) == (want, judged), r.verdict.reasons
+
+
+def test_claim_test_is_refused_without_isolation(tmp_path):
+    """Upgrade review re-check (S2): an unconfined claim test could write pytest settings above the target."""
+    f = _write_claim(tmp_path)
+    said = cli._claim_problem(_args(claim_diff=tmp_path / "d.patch", claim_subject="s", claim_author="a",
+                                    claim_test=f, isolate_seats=False))
+    assert said == "--claim-test needs the claim test confined: drop --no-isolation"

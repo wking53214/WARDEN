@@ -980,6 +980,10 @@ def _claim_problem(args) -> str:
             return "--claim-test goes with --claim-diff or --claim-commit"
         if Path(claim_test).suffix != ".py" or not Path(claim_test).is_file():
             return f"--claim-test needs an existing .py file; {str(claim_test)!r} is not one"
+        if not getattr(args, "isolate_seats", True):
+            # Upgrade review re-check (S2): unconfined, a claim test can write pytest settings above the target that
+            # change how both suite runs collect, which no check of the target's own tree sees.
+            return "--claim-test needs the claim test confined: drop --no-isolation"
     if not claiming:
         if args.claim_repo is not None:
             return "--claim-repo goes with --claim-commit"
