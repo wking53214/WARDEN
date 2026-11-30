@@ -24,9 +24,9 @@ classifiers = [
     ]
 # The shared rows (seat contract, defects, run record) come from the hub.
 # Pinned by tag, spelled the same way in every repository of the circuit (CNS's seat_pins check compares the text, and
-# pip treats a tag URL and a commit URL as two sources). The tag points at the commit 3f033c3d4dbefefdc8e1517696466de8cc7932f5 (a lightweight tag).
+# pip treats a tag URL and a commit URL as two sources). The tag points at the commit 3c3321710eba7549bd13ee4c7e227399e4021722 (a lightweight tag).
 # To bump it, change the tag here and the CNS row in STACK.md together and run the full suite.
-dependencies = ["cns @ git+https://github.com/wking53214/CNS.git@v4.3.0"]  # v4.3.0 = 3f033c3d4dbefefdc8e1517696466de8cc7932f5
+dependencies = ["cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"]  # v4.4.0 = 3c3321710eba7549bd13ee4c7e227399e4021722
 
 [project.urls]
 Homepage = "https://github.com/wking53214/Warden"

@@ -183,10 +183,10 @@ def test_the_cns_pin_is_the_v4_0_0_tag_and_is_stated_in_stack():
     peels to."""
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     stack = (ROOT / "STACK.md").read_text(encoding="utf-8")
-    assert pyproject.count("cns @ git+https://github.com/wking53214/CNS.git@v4.3.0") == 1
-    assert 'dependencies = ["cns @ git+https://github.com/wking53214/CNS.git@v4.3.0"]' in pyproject
-    peeled = "3f033c3d4dbefefdc8e1517696466de8cc7932f5"
-    assert re.search(rf"^\| CNS \| v4\.3\.0 \| `{peeled}` \|", stack, re.MULTILINE)
+    assert pyproject.count("cns @ git+https://github.com/wking53214/CNS.git@v4.4.0") == 1
+    assert 'dependencies = ["cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"]' in pyproject
+    peeled = "3c3321710eba7549bd13ee4c7e227399e4021722"
+    assert re.search(rf"^\| CNS \| v4\.4\.0 \| `{peeled}` \|", stack, re.MULTILINE)
 
 
 def test_the_tags_are_described_without_claiming_a_release_that_is_not_tagged():
