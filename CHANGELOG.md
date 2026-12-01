@@ -11,6 +11,7 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Judge pin moves to 0.27.2.** The tested JUDGE moves from `0880770` (0.6.0) to `c455556` (0.27.2, Judge PR #68, which requires CNS `v4.4.0`), in `.github/workflows/tests.yml`, `STACK.md`, `docs/WHAT_WORKS.md` and `tests/test_docs.py`. Why: the circuit job and the Judge-seat tests now run against the Judge that ships, which includes the claim test rule. No Warden code changed.
 - **Pins move to CNS v4.4.0.** CNS `v4.3.0` to `v4.4.0` (`3c33217`), ghost_tools to `09612f9` (1.11.0), SWIZZLE to `c55b4dc` and ASSAY to `f16c2ec`, in `pyproject.toml`, `.github/workflows/tests.yml` and `STACK.md`. Why: Warden 1.0.0 required CNS `v4.3.0`, so pip could not install it beside a repository that requires `v4.4.0` (WATCHER_MCU). The JUDGE pin is unchanged and moves when Judge's own PR merges.
 - **`--claim-test` needs isolation.** With `--no-isolation` it is a usage error: unconfined, a claim test could write
   pytest settings above the target that change how both suite runs collect (the independent review's re-check, S2).
