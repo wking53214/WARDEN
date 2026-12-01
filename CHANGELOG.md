@@ -11,6 +11,63 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Pins move to CNS v4.4.0.** CNS `v4.3.0` to `v4.4.0` (`3c33217`), ghost_tools to `09612f9` (1.11.0), SWIZZLE to `c55b4dc` and ASSAY to `f16c2ec`, in `pyproject.toml`, `.github/workflows/tests.yml` and `STACK.md`. Why: Warden 1.0.0 required CNS `v4.3.0`, so pip could not install it beside a repository that requires `v4.4.0` (WATCHER_MCU). The JUDGE pin is unchanged and moves when Judge's own PR merges.
+- **`--claim-test` needs isolation.** With `--no-isolation` it is a usage error: unconfined, a claim test could write
+  pytest settings above the target that change how both suite runs collect (the independent review's re-check, S2).
+  New case in `tests/test_claim_test.py`; no test edited.
+- **Claim test fixes from the independent review of the upgrade** (CIRCUIT-benchmark runs/REVIEW-upgrade.md): the file
+  is read once and both runs use those bytes, so the sha256 the Judge is told names what ran (S1); a claim test that
+  changes any file of the target, tests included, stops the run as INCONCLUSIVE (S2; it was a source-only check); a
+  confined claim test may write nothing in the target, not even its cache folders (S3); the claim result carries
+  `xpassed`. The CNS that carries `Evidence.claim_test` is 4.4.0 (4.3.0 on CNS `main` lacks it). New
+  `tests/test_claim_test_review_fixes.py`; no test edited. Still open (S6): the Judge pinned for Warden's CI is older
+  than the claim test rule, so `tests/test_claim_test.py`'s real-Judge cases pass through there; the pin moves with the
+  release.
+- **Subtests are named.** pytest reports each unittest `subTest` under its parent's id, so on a project with
+  subtests the plugin gave no test names at all (an id repeated), and the Judge could compare nothing by name. A
+  subtest is now `<parent id> [subtest <message and parameters>]`, with ` #n` only when a label repeats; the names agree
+  with the counts. Found by the held-out re-test of 2026-11-29 (three of four projects lost their names this way). A
+  memory address in a parameter's repr (`<function f at 0x7f...>`) is written `at 0x?`, since it differs on every run
+  (found by the re-run: the same subtests read as removed and added, and a real fix was REJECTed). New
+  `tests/test_subtest_names.py`; no test edited.
+- **The claim test keeps the target's `pythonpath`.** `suite.target_pythonpath` reads the `pythonpath` setting from the
+  first settings file pytest would use (pytest.ini, .pytest.ini, pyproject.toml, tox.ini, setup.cfg), keeps folders
+  inside the target only, and `run_claim_test` writes them into the claim test's own settings. Before, a claim test for a
+  src-layout project could not import the code and errored before and after every change. New
+  `tests/test_claim_test_settings.py`; no test edited.
+- **`--ghost-external PACKAGE`** (repeatable): passed to Ghost as `--external` (ghost_tools 1.11.0), so a guarded
+  import of a package the operator declares third-party is not an unchecked boundary gap. The run's notes name the
+  packages; only a top-level name is accepted (usage error otherwise). Reason: the CIRCUIT benchmark of 2026-11-29
+  found Ghost's boundary gap holding every change on real libraries with optional imports. New
+  `tests/test_ghost_external.py`; `docs/STABILITY_v1.md` and `docs/WHAT_WORKS.md` list it; no test edited. The
+  pinned ghost_tools (`491b870`) does not know `--external`; the pin moves when ghost_tools releases it.
+- **Skip messages.** The pytest runner's result carries `skip_reasons`: for each skipped test (the same ids as
+  `test_outcomes`, a collection skip ending " [collect]"; an xfail is not a skip), pytest's own skip message, one line,
+  cut to 200 characters. An older or garbled plugin file gives None and the counts stand. Reason: the CIRCUIT
+  benchmark of 2026-11-29 found tqdm's skips for missing optional packages holding every change; Judge 0.25.0 reads
+  the messages to tell `pytest.importorskip` for a missing package from any other skip. New `tests/test_skip_reasons.py`;
+  no test edited.
+- **Against Judge 0.23.0 (the claim test rule).** `tests/test_claim_test.py` gains a real-Judge loop: the change with
+  a claim test that failed before and passes after is ACCEPT, the same change with no claim test is ACCEPT_UNVERIFIED,
+  and a change whose claim test still fails is JUDGE_REJECTED (with an older Judge the case is passed through, not
+  skipped). One test edited for this change: `tests/test_real_judge_loop.py::test_every_honest_loop_shape_is_a_plain_accept_from_the_real_judge`
+  now expects, when the installed Judge has the rule, that a code-scope loop is held with the missing claim test as the
+  Judge's only reason; prose loops and older Judges are checked as before. Consequence to note: Warden's own Drafter
+  loop gives no claim test, so under Judge 0.23.0 its code changes are held for a named human.
+- **Claim test (`--claim-test FILE`).** With `--claim-diff` or `--claim-commit`, a pytest file that shows what the
+  change claims to do. It is not part of the change (a changed test file is held by the Judge): Warden runs it on the
+  tree before the change and on the final tree, through the suite runner (`suite.run_claim_test`; its own private
+  folder and empty pytest settings; confined under `--isolate-seats`), and hands its sha256 and both results to the
+  Judge as `Evidence.claim_test` (CNS 4.4.0; under an older CNS the record notes that the Judge was not told).
+  Reason: the CIRCUIT benchmark of 2026-11-29 found a fix, a comment-only patch and a wrong patch all ACCEPTed on one
+  bug. New `tests/test_claim_test.py`; `docs/STABILITY_v1.md` and `docs/WHAT_WORKS.md` list the option. One test
+  edited for this change: `tests/test_ghost_severity.py::_evidence_without_ghost_severity` now copies each field's
+  `kw_only` flag, because the new keyword-only field broke its rebuilt shape; nothing else in it changed.
+- **The record names Ghost's declined checks.** When Ghost reports checks as declined (switched off by Warden's
+  `--no-*` flags or opt-in and not requested), the run's notes now say so once, with their names, and that a clean
+  Ghost result covers only the checks that ran. Declined checks still never reach `unmeasured` and the decision is
+  unchanged. Reason: the CIRCUIT benchmark of 2026-11-29 found ACCEPT records with seven declined Ghost checks that
+  nothing in the outcome mentioned. New `tests/test_ghost_declined_note.py`; no test edited.
 - **Suite results name every test.** The pytest plugin now records each test's id and outcome (`passed`, `failed`,
   `error`, `skipped`, `xfailed`, `xpassed`) and the pytest runner's result carries them as
   `PytestSuiteRun.test_outcomes`, sorted by id. A setup failure is the test's own id; a teardown or collection failure

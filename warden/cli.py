@@ -547,6 +547,11 @@ def _main(argv: list[str] | None) -> int:
                           "and mode changes are refused, not guessed. Cannot be combined with --drafter")
     p_t.add_argument("--claim-subject", default=None, metavar="TEXT", help="with --claim-diff: what the change is")
     p_t.add_argument("--claim-author", default=None, metavar="TEXT", help="with --claim-diff: who made the change")
+    p_t.add_argument("--claim-test", type=Path, default=None, metavar="FILE",
+                     help="with --claim-diff or --claim-commit: a pytest file that shows what the change claims to do. "
+                          "It is not part of the change: Warden runs it on the tree before the change and on the final "
+                          "tree, and hands both results to the Judge (Evidence.claim_test). The Judge reads 'failed "
+                          "before, passed after' as the change doing what the test checks, and nothing more")
     p_t.add_argument("--judge", default=None, metavar="MODULE:FACTORY",
                      help="at the end, once: reads the evidence and decides ACCEPT or REJECT. "
                           "Without one, a run cannot be ACCEPTed, only ACCEPT_UNVERIFIED")
@@ -613,6 +618,11 @@ def _main(argv: list[str] | None) -> int:
                      help="a sibling checkout Ghost may read beside the target (repeatable). A boundary the "
                           "target reaches across is then measured instead of reported as a gap that holds the "
                           "result. A joined checkout is read, never imported, and must lie outside the target")
+    p_t.add_argument("--ghost-external", action="append", default=[], metavar="PACKAGE",
+                     help="a package you declare third-party (repeatable), passed to Ghost's external-package "
+                          "option: a guarded import of it is an optional dependency, not a boundary to join, so it is "
+                          "not reported as a "
+                          "gap. Named in the run's notes. Needs ghost_tools 1.11.0 or later")
     p_t.add_argument("--stack-manifest", type=Path, default=None, metavar="FILE",
                      help="with --stack: a JSON file naming the circuit's checkouts and the commit each must be "
                           "at ({\"schema\": \"warden-stack/1\", \"contract\": \"1\", \"repos\": {name: commit}}). "
@@ -961,6 +971,19 @@ def _claim_problem(args) -> str:
     """The reason the --claim-* options cannot be used as given, or empty. The claim seat and --drafter both fill
     the Drafter seat, so naming both is a usage error; so is naming the change twice or half."""
     claiming = args.claim_commit is not None or args.claim_diff is not None
+    bad = [n for n in (getattr(args, "ghost_external", None) or ()) if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", n)]
+    if bad:
+        return f"--ghost-external takes a top-level package name, not {bad[0]!r}"
+    claim_test = getattr(args, "claim_test", None)
+    if claim_test is not None:
+        if not claiming:
+            return "--claim-test goes with --claim-diff or --claim-commit"
+        if Path(claim_test).suffix != ".py" or not Path(claim_test).is_file():
+            return f"--claim-test needs an existing .py file; {str(claim_test)!r} is not one"
+        if not getattr(args, "isolate_seats", True):
+            # Upgrade review re-check (S2): unconfined, a claim test can write pytest settings above the target that
+            # change how both suite runs collect, which no check of the target's own tree sees.
+            return "--claim-test needs the claim test confined: drop --no-isolation"
     if not claiming:
         if args.claim_repo is not None:
             return "--claim-repo goes with --claim-commit"
@@ -1013,7 +1036,9 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                    allow_uncommitted_instruments=getattr(args, "allow_uncommitted_instruments", False),
                    suite_always=bool(getattr(args, "suite_always", False)),
                    chronicle_entries=earlier, reuse_chronicle_suite=bool(getattr(args, "reuse_chronicle_suite", False)),
-                   record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats)
+                   record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats,
+                   claim_test=(Path(args.claim_test).resolve() if getattr(args, "claim_test", None) else None),
+                   ghost_external=tuple(getattr(args, "ghost_external", None) or ()))
     # A seat that print()s, or writes straight to file descriptor 1, must not corrupt the JSON on stdout.
     with runstate.stdout_to_stderr():
         result = team.run(args.path, authorization=auth, findings=findings)

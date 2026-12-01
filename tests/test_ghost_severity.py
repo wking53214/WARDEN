@@ -36,11 +36,11 @@ def _evidence_without_ghost_severity():
         if f.name == "ghost_severity":
             continue
         if f.default is not MISSING:
-            spec = field(default=f.default)
+            spec = field(default=f.default, kw_only=f.kw_only)
         elif f.default_factory is not MISSING:
-            spec = field(default_factory=f.default_factory)
+            spec = field(default_factory=f.default_factory, kw_only=f.kw_only)
         else:
-            spec = field()
+            spec = field(kw_only=f.kw_only)
         specs.append((f.name, f.type, spec))
     return make_dataclass("EvidenceWithout", specs, frozen=True)
 

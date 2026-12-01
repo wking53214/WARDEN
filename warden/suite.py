@@ -42,7 +42,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Sequence
 from cns.suite import SuiteRun  # the shared row: cns 2.0.0
 
 from . import sandbox
@@ -68,6 +68,36 @@ _FAILED = []  # the ids of the first tests that failed or errored, so the record
 _OUTCOMES = {}  # every test id and its outcome, so the Judge can compare the tests by name, not only by count
 _NAMES = {"ok": True}  # False once an id is reported twice or there are too many: then no names are given at all
 _MAX_NAMED = 100000
+import re
+_ADDRESS = re.compile(r" at 0x[0-9a-fA-F]+")
+_SUBTESTS = {}  # how many subtest reports each (test id, label) has had, so each subtest gets its own stable name
+
+
+def _subtest_id(report):
+    """A unittest subTest (or pytest-subtests) report shares its parent's id; give it its own: the parent's id, the
+    subtest's message and parameters, and a running number only when the same label repeats."""
+    ctx = getattr(report, "context", None)
+    if ctx is None or not hasattr(ctx, "kwargs"):
+        return report.nodeid
+    msg = getattr(ctx, "msg", None)
+    params = ", ".join(f"{k}={v}" for k, v in sorted((getattr(ctx, "kwargs", None) or {}).items()))
+    label = " ".join(x for x in (str(msg) if msg is not None else "", params) if x)
+    # An object's default repr carries its memory address (`<function f at 0x7f...>`), which differs on every run;
+    # without this the same subtest gets a new name each run and reads as a test removed and another added.
+    label = _ADDRESS.sub(" at 0x?", label)
+    key = (str(report.nodeid), label)
+    _SUBTESTS[key] = _SUBTESTS.get(key, 0) + 1
+    seen = _SUBTESTS[key]
+    return f"{report.nodeid} [subtest {label}{'' if seen == 1 else f' #{seen}'}]"
+
+
+_SKIPS = {}  # every skipped test id (as named in _OUTCOMES) and pytest's own skip message, so the Judge can tell why
+
+
+def _skip(nodeid, report):
+    longrepr = getattr(report, "longrepr", None)
+    text = longrepr[2] if isinstance(longrepr, tuple) and len(longrepr) == 3 else str(longrepr or "")
+    _SKIPS[str(nodeid)] = " ".join(str(text).split())[:200]
 
 
 def _name(nodeid, outcome):
@@ -97,23 +127,27 @@ def pytest_collectreport(report):
     elif report.skipped:
         _COUNTS["skipped"] += 1
         _name(report.nodeid + " [collect]", "skipped")
+        _skip(report.nodeid + " [collect]", report)
 
 
 def pytest_runtest_logreport(report):
     wasxfail = hasattr(report, "wasxfail")
     if report.when == "call":
+        tid = _subtest_id(report)
         if report.passed:
             word = "xpassed" if wasxfail else "passed"
             _COUNTS[word] += 1
-            _name(report.nodeid, word)
+            _name(tid, word)
         elif report.failed:
             _COUNTS["failed"] += 1
             _note_failed(report)
-            _name(report.nodeid, "failed")
+            _name(tid, "failed")
         elif report.skipped:
             word = "xfailed" if wasxfail else "skipped"
             _COUNTS[word] += 1
-            _name(report.nodeid, word)
+            _name(tid, word)
+            if not wasxfail:
+                _skip(tid, report)
     elif report.when == "setup":
         if report.failed:
             _COUNTS["errors"] += 1
@@ -122,6 +156,7 @@ def pytest_runtest_logreport(report):
         elif report.skipped:
             _COUNTS["skipped"] += 1
             _name(report.nodeid, "skipped")
+            _skip(report.nodeid, report)
     elif report.when == "teardown" and report.failed:
         _COUNTS["errors"] += 1
         _note_failed(report)
@@ -134,7 +169,8 @@ def pytest_sessionfinish(session, exitstatus):
         return
     body = {"nonce": os.environ.get("WARDEN_SUITE_NONCE"), "exitstatus": int(exitstatus),
             "collected": _STATE["collected"], "failed_ids": _FAILED, **_COUNTS,
-            "test_outcomes": sorted(_OUTCOMES.items()) if _NAMES["ok"] else None}
+            "test_outcomes": sorted(_OUTCOMES.items()) if _NAMES["ok"] else None,
+            "skip_reasons": sorted(_SKIPS.items()) if _NAMES["ok"] else None}
     tmp = path + ".part"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(body, handle)
@@ -217,6 +253,11 @@ def _read_report(path: Path, nonce: str) -> Optional[dict]:
                                             for e in named)):
         named = None  # not given (an older plugin, a repeated id, too many tests) or garbled: the counts still stand
     data["test_outcomes"] = None if named is None else tuple((e[0], e[1]) for e in named)
+    why = data.get("skip_reasons")
+    if not (isinstance(why, list) and all(isinstance(e, list) and len(e) == 2 and all(isinstance(x, str) for x in e)
+                                          for e in why)):
+        why = None  # an older plugin or garbled: the skips are still counted, their reasons are simply not known
+    data["skip_reasons"] = None if why is None else tuple((e[0], _plain(e[1], 200)) for e in why)
     return data
 
 
@@ -243,6 +284,9 @@ class PytestSuiteRun(SuiteRun):
     #: tests by name and see one removed and another added. None: not known (a repeated id, or over 100,000 tests).
     #: A setup failure is the test's own id; a teardown or collection failure gets " [teardown]" or " [collect]".
     test_outcomes: Optional[tuple[tuple[str, str], ...]] = None
+    #: Every skipped test's id (as in `test_outcomes`) and pytest's own skip message, cut to 200 characters, so the
+    #: Judge can tell a skip for a missing optional package from any other. None: not known.
+    skip_reasons: Optional[tuple[tuple[str, str], ...]] = None
 
     def describe(self) -> str:
         text = super().describe()
@@ -333,7 +377,83 @@ def run_suite(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, runne
     return run
 
 
-def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, confine: bool = False) -> SuiteRun:
+#: Where pytest looks for its settings, in its own order of precedence, and the section it reads in each.
+_PYTEST_CONFIGS = (("pytest.ini", "pytest"), (".pytest.ini", "pytest"), ("pyproject.toml", None),
+                   ("tox.ini", "pytest"), ("setup.cfg", "tool:pytest"))
+
+
+def target_pythonpath(target: Path) -> list[str]:
+    """The target's pytest `pythonpath` setting as absolute folders inside the target, from the first settings file
+    pytest itself would use. Anything unreadable, outside the target, missing or holding whitespace is left out: the
+    claim test then imports as it would without it, which shows up as a claim test that did not run, never as a pass."""
+    import configparser
+    import tomllib
+    root = Path(target).resolve()
+    raw: object = None
+    for name, section in _PYTEST_CONFIGS:
+        path = root / name
+        if not path.is_file():
+            continue
+        try:
+            if section is None:
+                data = tomllib.loads(path.read_text(encoding="utf-8"))
+                tool = data.get("tool", {}).get("pytest", {})
+                if not isinstance(tool, dict):
+                    continue
+                opts = tool.get("ini_options", tool)
+                if not isinstance(opts, dict) or ("ini_options" not in tool and not tool):
+                    continue
+                raw = opts.get("pythonpath")
+            else:
+                parser = configparser.ConfigParser(interpolation=None)
+                parser.read_string(path.read_text(encoding="utf-8"))
+                if not parser.has_section(section):
+                    continue
+                raw = parser.get(section, "pythonpath", fallback=None)
+        except (OSError, ValueError, configparser.Error, UnicodeDecodeError):
+            return []
+        break
+    entries = raw.split() if isinstance(raw, str) else (list(raw) if isinstance(raw, list) else [])
+    out: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, str) or not entry.strip():
+            continue
+        real = (root / entry).resolve()
+        if real.is_dir() and real.is_relative_to(root) and not any(ch.isspace() for ch in str(real)):
+            out.append(str(real))
+    return out
+
+
+def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float = DEFAULT_TIMEOUT,
+                   confine: bool = False, data: Optional[bytes] = None) -> SuiteRun:
+    """Run one claim test file against the target, the way the target's suite is run, and return what pytest reported.
+
+    The file is the claimant's, given beside the change, never part of it (a changed test file is held by the Judge).
+    It is copied into a private folder outside the target, so the target's tree is not touched and its own pytest
+    settings and conftest files do not apply; the target is the working directory, so its packages import as they do
+    for its own suite. The count comes from Warden's plugin and pytest's exit status, as for the suite.
+    """
+    with tempfile.TemporaryDirectory(prefix="warden-claim-") as folder:
+        copy = Path(folder) / f"test_warden_claim_{secrets.token_hex(4)}.py"
+        copy.write_bytes(data if data is not None else Path(claim_file).read_bytes())
+        # An empty settings file of its own pins pytest's root to this folder, so pytest neither reads the target's
+        # settings nor looks in the folders above (which a confined run may not read).
+        ini = Path(folder) / "pytest.ini"
+        paths = target_pythonpath(target)
+        # The target's own `pythonpath` setting (a src layout, say) is kept, as absolute folders inside the target,
+        # so the claim test imports the code the way the target's suite does; no other target setting applies.
+        ini.write_text("[pytest]\n" + (f"pythonpath = {' '.join(paths)}\n" if paths else ""), encoding="utf-8")
+        logger.info("claim test: running %s against %s", claim_file, target)
+        # The folder is Warden's own and outside the target; pytest may write beside the copied file (bytecode of the
+        # rewritten test), so a confined run may write there too. Nothing in the target becomes writable.
+        return _run_pytest(target, python, timeout, confine=confine,
+                           paths=("-c", str(ini), "--rootdir", folder, str(copy)),
+                           extra_read=(folder,), extra_write=(folder,), target_writes=False)
+
+
+def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, confine: bool = False,
+                paths: Sequence[str] = (), extra_read: Sequence[str] = (),
+                extra_write: Sequence[str] = (), target_writes: bool = True) -> SuiteRun:
     """Run the target's tests and read pytest's own result, never its printed text.
 
     The result is pytest's exit status plus a count file written by a plugin Warden loads (see
@@ -362,6 +482,7 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
         env["PYTHONPATH"] = os.pathsep.join([p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
                                             + [str(private_dir)])
         argv = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", plugin]
+        argv += list(paths)  # empty for the target's own suite; one claim test file for `run_claim_test`
         scratch: Optional[str] = None
         made: list[Path] = []
         if confine:
@@ -373,15 +494,18 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
                     else f"the interpreter {python!r} was not found"))
             scratch = tempfile.mkdtemp(prefix="warden-suite-scratch-")
             env["TMPDIR"] = scratch
-            for name in CACHE_DIRS:  # a rule can only name a folder that exists
+            for name in (CACHE_DIRS if target_writes else ()):  # a rule can only name a folder that exists
                 folder = Path(target) / name
                 if not folder.exists():
                     folder.mkdir()
                     made.append(folder)
             import warden
             request = {"argv": [exe, *argv[1:]], "env": env, "scratch": scratch,
-                       "read": [str(target), str(private_dir), *_python_reads(python, env)],
-                       "write": [str(private_dir), *(str(Path(target) / n) for n in CACHE_DIRS)]}
+                       "read": [str(target), str(private_dir), *extra_read, *_python_reads(python, env)],
+                       # The claim test may write nothing in the target, not even its cache folders (upgrade review
+                       # S3: a marker left there carried state from the run before the change to the run after it).
+                       "write": [str(private_dir), *extra_write,
+                                 *((str(Path(target) / n) for n in CACHE_DIRS) if target_writes else ())]}
             argv = [sys.executable, "-I", "-c", _BOOT.format(root=str(Path(warden.__file__).resolve().parents[1])),
                     json.dumps(request)]
         try:
@@ -429,7 +553,7 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
     return PytestSuiteRun(ran=True, passed=report["passed"], failed=report["failed"], errors=report["errors"],
                           skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
                           exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
-                          test_outcomes=report["test_outcomes"])
+                          test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"])
 
 
 def _refused_write(stdout: str, stderr: str) -> bool:

@@ -53,7 +53,7 @@ from .isolation import InstrumentRootError
 from .models import Defect, FileEdit, Transformation, TransformationStatus, safe_id
 from .roles import Evidence, Facts, Finisher, Drafter, Judge, Verdict
 from .suite import (DEFAULT_TIMEOUT as DEFAULT_SUITE_TIMEOUT, CargoSuiteRun, SuiteRun, detect_runner, preserved,
-                    run_suite, suite_environment)
+                    run_claim_test, run_suite, suite_environment)
 from .swizzle import assay_score, governor_attacks, swizzle_contract_holds, swizzle_proofs_hold
 from cns.finding import Finding
 
@@ -226,6 +226,8 @@ class TagTeam:
         reuse_chronicle_suite: bool = False,
         record_suite_environment: bool = False,
         confine_suite: bool = False,
+        claim_test: Optional[Path] = None,
+        ghost_external: Sequence[str] = (),
     ) -> None:
         #: Let an instrument root that is not a git checkout with a readable version run (see
         #: `isolation.verify_root`). Off: such a root is refused. On: it runs, the run record says so, and the run
@@ -269,6 +271,12 @@ class TagTeam:
         self.record_suite_environment = record_suite_environment or reuse_chronicle_suite
         #: Run the target's own suite closed in by the operating system (`--isolate-seats`; see `suite.run_suite`).
         self.confine_suite = confine_suite
+        #: The claim test (`--claim-test`): a test file given beside a claimed change, run on the starting tree and on
+        #: the final tree and handed to the Judge as `Evidence.claim_test` (CNS 4.4.0). None: no claim test was given.
+        self.claim_test = Path(claim_test) if claim_test is not None else None
+        #: Packages the operator declares third-party for Ghost (`--ghost-external`; Ghost's `--external`), so a guarded
+        #: import of one is not an unchecked boundary. Named in the notes of every run that uses them.
+        self.ghost_external = tuple(ghost_external)
 
     def run(
         self,
@@ -311,6 +319,12 @@ class TagTeam:
         self._baseline_last: Optional[dict] = None
         self._baseline_seen = False
         self._info: list[str] = []
+        #: The note naming Ghost's declined checks is written once per run (see `_absorb_ghost`).
+        self._declined_noted = False
+        #: The claim test's result on the starting tree, and the file's digest (see `_claim_run`).
+        self._claim_before: Optional[dict] = None
+        self._claim_sha = ""
+        self._claim_bytes: Optional[bytes] = None
         self._unproven = self._unproven_instruments() if self.allow_uncommitted_instruments else []
         self._skipped: list[str] = []
         self._skipped_more = 0
@@ -367,6 +381,13 @@ class TagTeam:
             # Always taken: a run that does not end accepted puts the tree back to this.
             self._start = Snapshot(target)
             self._baseline_fp = _fingerprint(target)
+            if self.ghost_external:
+                self._notes.append("Ghost was told these packages are third-party, so a guarded import of one is not "
+                                   "counted as an unchecked boundary (--ghost-external, the operator's choice): "
+                                   + ", ".join(self.ghost_external) + ".")
+            if self.claim_test is not None:
+                # Before anything is applied: a claim test that already passes here shows nothing about the change.
+                self._claim_before = self._claim_run(target, python, "before the change")
             result = self._run(target, authorization, findings, python)
         except runstate.Interrupted as sig:
             result = self._failed(target, sig)
@@ -391,7 +412,7 @@ class TagTeam:
             decision, said = "INCONCLUSIVE", str(err)
             self._down.add("ghost")
         elif isinstance(err, SuiteChangedSource):
-            decision, said = "INCONCLUSIVE", f"The run stopped: {SOURCE_CHANGED_NOTE}."
+            decision, said = "INCONCLUSIVE", f"The run stopped: {str(err) or SOURCE_CHANGED_NOTE}."
             self._down.add("suite")
         elif isinstance(err, runstate.SeatTimedOut):
             decision = "ERROR"
@@ -523,6 +544,13 @@ class TagTeam:
             # absent and nothing here changes; ghost_before and ghost_after stay bare ids either way.
             ids = {d.identity for d in first} | {d.identity for d in current}
             extra["ghost_severity"] = {i: self._ghost_words[i] for i in sorted(ids) if i in self._ghost_words}
+        if self.claim_test is not None:
+            claim_after = self._claim_run(target, python, "on the final state, for the Judge")
+            if "claim_test" in {f.name for f in dataclasses.fields(Evidence)}:
+                extra["claim_test"] = {"sha256": self._claim_sha, "before": self._claim_before, "after": claim_after}
+            else:
+                notes.append("The claim test ran, but this CNS has no Evidence.claim_test field (CNS 4.4.0 adds it), "
+                             "so the Judge was not told its result.")
         if "edit_sources" in {f.name for f in dataclasses.fields(Evidence)}:
             # CNS 4.2.0 and later: one label per listed edit, so the Judge can tell a cycle's edit from a finishing one
             # and a padded list from a real one. Under an older CNS the field is absent and nothing here changes.
@@ -1064,7 +1092,8 @@ class TagTeam:
             with watch(target, "Ghost Tools"):
                 found = ghost_scan(target, ghost_tools_root=self.ghost_tools_root, python=python,
                                    ghost_timeout=self.ghost_timeout, joins=self.joins,
-                                   allow_uncommitted=self.allow_uncommitted_instruments)
+                                   allow_uncommitted=self.allow_uncommitted_instruments,
+                                   **({"externals": self.ghost_external} if self.ghost_external else {}))
             self._absorb_ghost(found)
             blind = getattr(found, "blind", None)
             logger.info("ghost scan: %d finding(s)%s", len(found), f", BLIND: {blind}" if blind else "")
@@ -1114,6 +1143,14 @@ class TagTeam:
             "declined": [_plain(d, 40) for d in (getattr(found, "declined", ()) or ())][:20],
             "baseline": getattr(found, "baseline", None),
         }
+        declined = self._ghost_info["declined"]
+        if declined and not self._declined_noted:
+            # Said once per run (CIRCUIT benchmark 2026-11-29): declined checks never reach `unmeasured`, so an
+            # ACCEPT would otherwise read as a full Ghost scan.
+            self._declined_noted = True
+            self._notes.append("Ghost declined these of its own checks (requested off by Warden or opt-in and not "
+                               "requested): " + ", ".join(declined) + ". A clean Ghost result covers only the checks "
+                               "that ran; declined checks are not counted as unmeasured.")
         if self._ghost_gaps:
             self._notes.append("Ghost scan has gaps, so Ghost is counted as partly measured: "
                                + "; ".join(self._ghost_gaps[:5]) + ("; and more" if len(self._ghost_gaps) > 5 else ""))
@@ -1223,6 +1260,33 @@ class TagTeam:
             notes.append(f"Rule 7: {SOURCE_CHANGED_NOTE}.")
             raise SuiteChangedSource(SOURCE_CHANGED_NOTE)
         return result
+
+    def _claim_run(self, target: Path, python: str, when: str) -> dict:
+        """Run the claim test once and return its result as plain data for `Evidence.claim_test`. Never raises for a
+        test that fails or cannot run: that is the answer, recorded as such."""
+        if self._claim_bytes is None:
+            # Read once (upgrade review S1): both runs use these bytes, so the sha256 the Judge is told names the
+            # file that ran, even if the file on disk changes during the run.
+            try:
+                self._claim_bytes = self.claim_test.read_bytes()  # type: ignore[union-attr]
+            except OSError as exc:
+                self._notes.append(f"Claim test {when}: the file could not be read ({exc}).")
+                return {"ran": False, "passed": 0, "failed": 0, "errors": 0, "skipped": 0, "xfailed": 0, "xpassed": 0,
+                        "exit_code": None, "reason": f"the claim test file could not be read: {_plain(str(exc), 120)}"}
+            self._claim_sha = hashlib.sha256(self._claim_bytes).hexdigest()
+        # The whole tree, tests included (upgrade review S2): a claim test that edits any file of the target stops
+        # the run, whether or not the run is confined.
+        tree_before = _fingerprint(target)
+        run = run_claim_test(target, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
+                             data=self._claim_bytes, **({"confine": True} if self.confine_suite else {}))
+        self._notes.append(f"Claim test {when} (sha256 {self._claim_sha[:12]}): {run.describe()}.")
+        if _fingerprint(target) != tree_before:
+            self._notes.append("Claim test: the claim test changed files of the target while it ran; nothing it "
+                               "showed can be used.")
+            raise SuiteChangedSource("the claim test changed files of the target while it ran")
+        return {"ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
+                "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
+                "reason": _plain(run.reason or "", 160)}
 
     def _environment(self, target: Path, python: str) -> Optional[dict]:
         """The environment key of the suite about to run (see `suite.suite_environment`), or None when it is not asked
