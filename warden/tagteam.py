@@ -46,7 +46,7 @@ from . import gitstate, held, runstate, textio
 from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
-from .claimlines import MAX_REVERTS, changed_hunks, coverage_record, revert_variants
+from .claimlines import MAX_REVERTS, changed_hunks, coverage_record, mutants, revert_variants
 from .deletion import commented_variant, is_deletion, keep_variant, removal_rows, stamp_now
 from .ghost import GhostCrashed, GhostRefused, _clean as _plain, defects_from_ghost, scan as ghost_scan
 from .textio import clip as _clip
@@ -1303,7 +1303,22 @@ class TagTeam:
                 record["changed_lines"] = coverage_record(hunks, getattr(run, "executed", None))
                 if run.ran and run.passed and not (run.failed or run.errors):
                     record["hunk_revert"] = self._revert_runs(target, python)
+                    record["mutants"] = self._mutant_runs(target, python, hunks, getattr(run, "executed", None))
         return record
+
+    def _mutant_runs(self, target: Path, python: str, hunks: dict, executed: Optional[dict]) -> dict:
+        """A3: run the claim test on copies of the final tree with one small mechanical change made on a changed
+        line the claim test ran. Plain data for `Evidence.claim_test`; the Judge decides what share must be caught."""
+        made = mutants(target, hunks, executed)
+        if made is None:
+            return {"checked": False, "why": "the claim test's line record is missing, so no line can be chosen"}
+        chosen, total = made
+        results = [{"file": rel, "line": line, "what": what, "outcome": self._revert_one(target, python, rel, text)}
+                   for rel, line, what, text in chosen]
+        self._notes.append(f"Claim test with one small change made at a time: {len(results)} of {total} changes run, "
+                           f"{sum(r['outcome'] == 'caught' for r in results)} caught, "
+                           f"{sum(r['outcome'] == 'survived' for r in results)} survived.")
+        return {"checked": True, "total": total, "results": results}
 
     def _revert_runs(self, target: Path, python: str) -> dict:
         """A2: run the claim test once per hunk of the change on a copy of the final tree with only that hunk put back.
