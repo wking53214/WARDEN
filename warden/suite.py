@@ -178,6 +178,68 @@ def pytest_sessionfinish(session, exitstatus):
 '''
 
 
+#: A second plugin, loaded only for a claim test run that is asked which lines of named files it ran (A1, the claim
+#: test must run the changed lines). It watches line events of the named files only and writes them to its own file.
+_COVER_SOURCE = '''
+import json, os, sys, threading
+
+_FILES = {}
+_HIT = {}
+_CAP = 200000
+
+
+def _local(frame, event, arg):
+    if event == "line":
+        lines = _HIT.get(frame.f_code.co_filename)
+        if lines is not None and len(lines) < _CAP:
+            lines.add(frame.f_lineno)
+    return _local
+
+
+def _trace(frame, event, arg):
+    name = frame.f_code.co_filename
+    if name in _FILES:
+        _HIT.setdefault(name, set())
+        _HIT[name].add(frame.f_lineno)
+        return _local
+    return None
+
+
+def _start():
+    root = os.environ.get("WARDEN_COVER_ROOT")
+    try:
+        wanted = json.loads(os.environ.get("WARDEN_COVER_FILES") or "[]")
+    except ValueError:
+        wanted = []
+    for rel in wanted:
+        real = os.path.realpath(os.path.join(root, rel))
+        _FILES[real] = rel
+        _FILES[os.path.join(root, rel)] = rel
+    if _FILES:
+        sys.settrace(_trace)
+        threading.settrace(_trace)
+
+
+_start()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    sys.settrace(None)
+    path = os.environ.get("WARDEN_COVER_REPORT")
+    if not path:
+        return
+    out = {}
+    for name, lines in _HIT.items():
+        out.setdefault(_FILES[name], set()).update(lines)
+    body = {"nonce": os.environ.get("WARDEN_SUITE_NONCE"),
+            "executed": {rel: sorted(lines) for rel, lines in sorted(out.items())}}
+    tmp = path + ".part"
+    with open(tmp, "w", encoding="utf-8") as handle:
+        json.dump(body, handle)
+    os.replace(tmp, path)
+'''
+
+
 
 
 #: The command `_run_pytest` runs, as the environment key names it. Change it together with that argv.
@@ -287,6 +349,9 @@ class PytestSuiteRun(SuiteRun):
     #: Every skipped test's id (as in `test_outcomes`) and pytest's own skip message, cut to 200 characters, so the
     #: Judge can tell a skip for a missing optional package from any other. None: not known.
     skip_reasons: Optional[tuple[tuple[str, str], ...]] = None
+    #: Only when asked (`cover_files`): for each named file (relative to the target), the line numbers the run executed.
+    #: None: not asked, or the cover plugin's file could not be read.
+    executed: Optional[dict] = None
 
     def describe(self) -> str:
         text = super().describe()
@@ -425,7 +490,8 @@ def target_pythonpath(target: Path) -> list[str]:
 
 
 def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float = DEFAULT_TIMEOUT,
-                   confine: bool = False, data: Optional[bytes] = None) -> SuiteRun:
+                   confine: bool = False, data: Optional[bytes] = None,
+                   cover_files: Optional[Sequence[str]] = None) -> SuiteRun:
     """Run one claim test file against the target, the way the target's suite is run, and return what pytest reported.
 
     The file is the claimant's, given beside the change, never part of it (a changed test file is held by the Judge).
@@ -448,12 +514,14 @@ def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float =
         # rewritten test), so a confined run may write there too. Nothing in the target becomes writable.
         return _run_pytest(target, python, timeout, confine=confine,
                            paths=("-c", str(ini), "--rootdir", folder, str(copy)),
-                           extra_read=(folder,), extra_write=(folder,), target_writes=False)
+                           extra_read=(folder,), extra_write=(folder,), target_writes=False,
+                           cover_files=cover_files)
 
 
 def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, confine: bool = False,
                 paths: Sequence[str] = (), extra_read: Sequence[str] = (),
-                extra_write: Sequence[str] = (), target_writes: bool = True) -> SuiteRun:
+                extra_write: Sequence[str] = (), target_writes: bool = True,
+                cover_files: Optional[Sequence[str]] = None) -> SuiteRun:
     """Run the target's tests and read pytest's own result, never its printed text.
 
     The result is pytest's exit status plus a count file written by a plugin Warden loads (see
@@ -482,6 +550,13 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
         env["PYTHONPATH"] = os.pathsep.join([p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
                                             + [str(private_dir)])
         argv = [python, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", plugin]
+        cover_path = private_dir / "cover.json"
+        if cover_files:
+            cover_plugin = f"_warden_cover_{secrets.token_hex(6)}"
+            (private_dir / f"{cover_plugin}.py").write_text(_COVER_SOURCE, encoding="utf-8")
+            env.update(WARDEN_COVER_ROOT=str(Path(target).resolve()), WARDEN_COVER_REPORT=str(cover_path),
+                       WARDEN_COVER_FILES=json.dumps(list(cover_files)))
+            argv += ["-p", cover_plugin]
         argv += list(paths)  # empty for the target's own suite; one claim test file for `run_claim_test`
         scratch: Optional[str] = None
         made: list[Path] = []
@@ -534,6 +609,7 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
                     folder.rmdir()
         code = proc.returncode
         report = _read_report(report_path, nonce)
+        executed = _read_cover(cover_path, nonce) if cover_files else None
     if code == _NO_TESTS:
         return SuiteRun(ran=False, reason="pytest collected no tests", exit_code=code)
     if report is None:
@@ -553,7 +629,25 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
     return PytestSuiteRun(ran=True, passed=report["passed"], failed=report["failed"], errors=report["errors"],
                           skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
                           exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
-                          test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"])
+                          test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"],
+                          executed=executed)
+
+
+def _read_cover(path: Path, nonce: str) -> Optional[dict]:
+    """The lines of each named file the run executed, from the cover plugin's file; None if it is missing, too big or
+    not what the plugin writes (then nothing is known about coverage, and the record says so)."""
+    try:
+        if path.stat().st_size > REPORT_LIMIT:
+            return None
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    got = data.get("executed") if isinstance(data, dict) and data.get("nonce") == nonce else None
+    if not isinstance(got, dict) or not all(isinstance(k, str) and isinstance(v, list)
+                                            and all(isinstance(n, int) and not isinstance(n, bool) for n in v)
+                                            for k, v in got.items()):
+        return None
+    return {k: tuple(v) for k, v in got.items()}
 
 
 def _refused_write(stdout: str, stderr: str) -> bool:

@@ -44,6 +44,7 @@ from . import gitstate, held, runstate, textio
 from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
+from .claimlines import changed_hunks, coverage_record
 from .deletion import commented_variant, is_deletion, keep_variant, removal_rows, stamp_now
 from .ghost import GhostCrashed, GhostRefused, _clean as _plain, defects_from_ghost, scan as ghost_scan
 from .textio import clip as _clip
@@ -274,6 +275,7 @@ class TagTeam:
         #: The claim test (`--claim-test`): a test file given beside a claimed change, run on the starting tree and on
         #: the final tree and handed to the Judge as `Evidence.claim_test` (CNS 4.4.0). None: no claim test was given.
         self.claim_test = Path(claim_test) if claim_test is not None else None
+        self._cover_claim = False  # True only for the claim test run on the final tree (A1: which changed lines ran)
         #: Packages the operator declares third-party for Ghost (`--ghost-external`; Ghost's `--external`), so a guarded
         #: import of one is not an unchecked boundary. Named in the notes of every run that uses them.
         self.ghost_external = tuple(ghost_external)
@@ -545,6 +547,7 @@ class TagTeam:
             ids = {d.identity for d in first} | {d.identity for d in current}
             extra["ghost_severity"] = {i: self._ghost_words[i] for i in sorted(ids) if i in self._ghost_words}
         if self.claim_test is not None:
+            self._cover_claim = True
             claim_after = self._claim_run(target, python, "on the final state, for the Judge")
             if "claim_test" in {f.name for f in dataclasses.fields(Evidence)}:
                 extra["claim_test"] = {"sha256": self._claim_sha, "before": self._claim_before, "after": claim_after}
@@ -1277,16 +1280,26 @@ class TagTeam:
         # The whole tree, tests included (upgrade review S2): a claim test that edits any file of the target stops
         # the run, whether or not the run is confined.
         tree_before = _fingerprint(target)
+        cover = self._cover_claim  # set for the run on the final tree only
+        hunks = changed_hunks(self._start.files, target) if cover else None  # type: ignore[union-attr]
         run = run_claim_test(target, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
-                             data=self._claim_bytes, **({"confine": True} if self.confine_suite else {}))
+                             data=self._claim_bytes, cover_files=list(hunks) if hunks else None,
+                             **({"confine": True} if self.confine_suite else {}))
         self._notes.append(f"Claim test {when} (sha256 {self._claim_sha[:12]}): {run.describe()}.")
         if _fingerprint(target) != tree_before:
             self._notes.append("Claim test: the claim test changed files of the target while it ran; nothing it "
                                "showed can be used.")
             raise SuiteChangedSource("the claim test changed files of the target while it ran")
-        return {"ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
-                "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
-                "reason": _plain(run.reason or "", 160)}
+        record = {"ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
+                  "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
+                  "reason": _plain(run.reason or "", 160)}
+        if cover:
+            if hunks is None:
+                record["changed_lines"] = {"checked": False, "why": "the starting files were not kept, so the changed "
+                                                                   "lines cannot be told"}
+            elif hunks:
+                record["changed_lines"] = coverage_record(hunks, getattr(run, "executed", None))
+        return record
 
     def _environment(self, target: Path, python: str) -> Optional[dict]:
         """The environment key of the suite about to run (see `suite.suite_environment`), or None when it is not asked
