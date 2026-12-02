@@ -33,8 +33,10 @@ import dataclasses
 import hashlib
 import logging
 import os
+import shutil
 import stat
 import sys
+import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -44,12 +46,12 @@ from . import gitstate, held, runstate, textio
 from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
-from .claimlines import changed_hunks, coverage_record
+from .claimlines import MAX_REVERTS, changed_hunks, coverage_record, revert_variants
 from .deletion import commented_variant, is_deletion, keep_variant, removal_rows, stamp_now
 from .ghost import GhostCrashed, GhostRefused, _clean as _plain, defects_from_ghost, scan as ghost_scan
 from .textio import clip as _clip
-from .guard import (FORBIDDEN_DIRS, iter_tree, SeatBrokeCharter, Snapshot, _RESTORE_LIMIT, hooks_dirs, is_protected,
-                    is_test_code, real_rel, violation, watch)
+from .guard import (FORBIDDEN_DIRS, iter_tree, SeatBrokeCharter, Snapshot, _RESTORE_LIMIT, _SKIP, hooks_dirs,
+                    is_protected, is_test_code, real_rel, violation, watch)
 from .isolation import InstrumentRootError
 from .models import Defect, FileEdit, Transformation, TransformationStatus, safe_id
 from .roles import Evidence, Facts, Finisher, Drafter, Judge, Verdict
@@ -1299,7 +1301,52 @@ class TagTeam:
                                                                    "lines cannot be told"}
             elif hunks:
                 record["changed_lines"] = coverage_record(hunks, getattr(run, "executed", None))
+                if run.ran and run.passed and not (run.failed or run.errors):
+                    record["hunk_revert"] = self._revert_runs(target, python)
         return record
+
+    def _revert_runs(self, target: Path, python: str) -> dict:
+        """A2: run the claim test once per hunk of the change on a copy of the final tree with only that hunk put back.
+        Plain data for `Evidence.claim_test`: per hunk `caught` (the test fails or errors), `survived` (it still passes:
+        the hunk is not tested) or `unknown` (it could not be told). The target itself is never touched."""
+        variants = revert_variants(self._start.files, target)  # type: ignore[union-attr]
+        if variants is None:
+            return {"checked": False, "why": "the starting files were not kept, so a hunk cannot be undone"}
+        results = [{"file": rel, "hunk": number, "outcome": self._revert_one(target, python, rel, text)}
+                   for rel, number, text in variants[:MAX_REVERTS]]
+        self._notes.append("Claim test with one hunk undone at a time: "
+                           + (", ".join(f"{r['file']} #{r['hunk']} {r['outcome']}" for r in results) or "no hunks")
+                           + ".")
+        return {"checked": True, "results": results, "skipped": max(0, len(variants) - MAX_REVERTS)}
+
+    def _revert_one(self, target: Path, python: str, rel: str, text: Optional[str]) -> str:
+        with tempfile.TemporaryDirectory(prefix="warden-revert-") as folder:
+            copy, total = Path(folder) / "tree", 0
+            for path in iter_tree(target):
+                name = path.relative_to(target)
+                if not path.is_file() or any(part in _SKIP for part in name.parts):
+                    continue
+                total += path.stat().st_size
+                if total > _RESTORE_LIMIT:
+                    return "unknown"
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, copy / name)
+            if text is None:
+                (copy / rel).unlink()
+            else:
+                (copy / rel).write_text(text, encoding="utf-8")
+            run = run_claim_test(copy, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
+                                 data=self._claim_bytes, cover_files=[rel] if text is not None else None,
+                                 **({"confine": True} if self.confine_suite else {}))
+            if not run.ran:
+                return "unknown"
+            if run.failed or run.errors:
+                return "caught"
+            # Still passing. It counts only if the copy's own file was the code that ran: an installed copy of the
+            # project would run the final code and pass whatever was undone here.
+            if run.passed and text is not None and (getattr(run, "executed", None) or {}).get(rel):
+                return "survived"
+            return "unknown"
 
     def _environment(self, target: Path, python: str) -> Optional[dict]:
         """The environment key of the suite about to run (see `suite.suite_environment`), or None when it is not asked
