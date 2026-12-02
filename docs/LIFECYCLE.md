@@ -143,7 +143,7 @@ Judge is told the floor is 0. The default is 3 **on the command line only**: `Ta
 library defaults to `0` (`warden.tagteam.LIBRARY_ASSAY_FLOOR`), so a library caller that does not pass it
 enforces no floor, and one that wants the command line's behaviour passes `assay_floor=3`
 (`warden.cli.CLI_ASSAY_FLOOR`). Nothing about either default changed; the difference is documented in
-[docs/EXIT_CODES.md](docs/EXIT_CODES.md) and pinned by `tests/test_docs.py`.
+[docs/EXIT_CODES.md](EXIT_CODES.md) and pinned by `tests/test_docs.py`.
 
 **Cut short.** SIGTERM, SIGHUP and SIGINT stop the run in an orderly way: the keep-test trap is
 removed, the whole tree is put back, valid JSON is printed (`decision` `INTERRUPTED`) and the exit
@@ -159,7 +159,7 @@ applied change created are removed again when it is put back. A tree over 200 MB
 snapshotted, so Warden will not write to it at all: the run ends `INCONCLUSIVE` with a reason,
 before any seat is asked.
 
-Exit codes for `tagteam` (the same table is in `warden tagteam --help` and, generated from the code, in [docs/EXIT_CODES.md](docs/EXIT_CODES.md)). Only 0 means
+Exit codes for `tagteam` (the same table is in `warden tagteam --help` and, generated from the code, in [docs/EXIT_CODES.md](EXIT_CODES.md)). Only 0 means
 the change was accepted, so a CI job can trust the exit code alone:
 
 | code | decision | what it means |
@@ -432,4 +432,4 @@ A refused root fails closed as it does with nothing installed: Ghost is `INCONCL
 
 ### Tests and CI
 
-Most tests start real `pytest` or `warden` processes, so the full run takes minutes (`pytest -n 2` helps). CI runs the suite on Python 3.11, 3.12 and 3.13, plus `ruff check .`, `mypy`, an install check of the `ghost` extra (`pip check`) and the circuit smoke test, which also seats the real Judge. Every action and every sibling repository is pinned by full commit SHA, and CNS by the tag `v4.3.0` (the tested set is in [STACK.md](STACK.md): the last set this repository's CI tested on its own, not the heads of anything); to bump a sibling, change its SHA in `.github/workflows/tests.yml` (every job that checks it out, and the `--expect` line), in `pyproject.toml` for ghost_tools, and in STACK.md, then run the whole job set. CI sets `WARDEN_FAIL_ON_SKIP=1`, so a skipped test fails the job (`tests/conftest.py`); it installs the pinned Judge and checks out the pinned ASSAY so nothing skips.
+Most tests start real `pytest` or `warden` processes, so the full run takes minutes (`pytest -n 2` helps). CI runs the suite on Python 3.11, 3.12 and 3.13, plus `ruff check .`, `mypy`, an install check of the `ghost` extra (`pip check`) and the circuit smoke test, which also seats the real Judge. Every action and every sibling repository is pinned by full commit SHA, and CNS by the tag `v4.3.0` (the tested set is in [STACK.md](../STACK.md): the last set this repository's CI tested on its own, not the heads of anything); to bump a sibling, change its SHA in `.github/workflows/tests.yml` (every job that checks it out, and the `--expect` line), in `pyproject.toml` for ghost_tools, and in STACK.md, then run the whole job set. CI sets `WARDEN_FAIL_ON_SKIP=1`, so a skipped test fails the job (`tests/conftest.py`); it installs the pinned Judge and checks out the pinned ASSAY so nothing skips.

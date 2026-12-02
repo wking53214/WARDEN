@@ -5,7 +5,7 @@ It uses four labels, and never calls something proven that was only read:
 
 - **TESTED**: an automated test passes. Counts below are from a run on 2026-11-10 (Python 3.13).
 - **INSPECTED**: someone read the code or a file. Nothing was run.
-- **DEMONSTRATED**: it happened in an integrated run (`tools/circuit_smoke.py --real-judge`) with live ghost_tools, SWIZZLE and ASSAY at the pins in [STACK.md](STACK.md) and the real Judge, on a scratch project. That run passed on 2026-11-10.
+- **DEMONSTRATED**: it happened in an integrated run (`tools/circuit_smoke.py --real-judge`) with live ghost_tools, SWIZZLE and ASSAY at the pins in [STACK.md](../STACK.md) and the real Judge, on a scratch project. That run passed on 2026-11-10.
 - **UNVERIFIED**: no evidence here. Say so rather than assume.
 
 Full suite on commit `427c4ff` (before later documentation-only changes): 1253 passed, 0 skipped, with `ASSAY_ROOT` set and skips treated as failures. `ruff` and `mypy` were clean. This page does not claim a re-run after that commit.

@@ -73,7 +73,7 @@ Open ones only. Where a line says "Reproduced", it was run on 2026-10-22.
 - **One human maintainer**, William King. A large share of the commits are authored by an AI assistant (`git shortlog -sn --all` shows the split). Nobody else is recorded as having reviewed the code.
 - **No outside users are known.** Nothing in this repository records anyone using it besides the owner.
 - **Releases are tagged by the owner**, not by CI and not by a change. Check the repository's tags and releases on GitHub for what exists.
-- **Every pin is a snapshot.** The sibling commits in [STACK.md](STACK.md) are the last set this repository's CI tested on its own, not the heads of anything, and CNS is pinned by the tag `v4.3.0`. Whether the landing set works together is checked by the `stack` job in the CNS repository.
+- **Every pin is a snapshot.** The sibling commits in [STACK.md](../STACK.md) are the last set this repository's CI tested on its own, not the heads of anything, and CNS is pinned by the tag `v4.3.0`. Whether the landing set works together is checked by the `stack` job in the CNS repository.
 - **The registry rows are self-reported** by the people who ran them (see SELF-HOSTING).
 
 ## ARCHITECTURAL DEBT
