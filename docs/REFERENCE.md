@@ -79,7 +79,6 @@ ACCEPT / FINISH_REJECTED
 | `warden.audit` | Rules 5 and 9: `WARDEN_AUDIT.md` |
 | `warden.swizzle` | the SWIZZLE proof gate |
 | `warden.ghost` | JSON consumer plus an optional read-only scan |
-| `warden.registry` | campaign record; the current one is `docs/REGISTRY.json` |
 | `warden.horsemen` | typed handoffs, scoped grants, receipts. `AssayAdapter` reads ASSAY's `assay_production/registry.json` and raises `AssayUnavailable` rather than return no specimens. `warden.horsemen.circuit.receipt_for_run` is what `--receipt` calls; a result an adapter does not know is `INCONCLUSIVE`, never a pass |
 | `warden.log` | stdlib logging to stderr only: `-v` / `-vv` or `WARDEN_LOG_LEVEL` |
 | `warden.isolation` | runs SWIZZLE, Ghost and ASSAY grading in an empty directory, with absolute roots, and refuses a root that is not the checkout the instrument would load from |
