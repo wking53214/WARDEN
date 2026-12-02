@@ -38,7 +38,7 @@ opinion about what better code looks like. The opinion moved to Burnish on
 
 ## ARCHITECTURAL STORY
 
-The picture below shows the loop with a Drafter and a Finisher seated. Today a real change usually enters through the claim seat instead, and no Finisher is part of the circuit (see [STACK.md](STACK.md)).
+The picture below shows the loop with a Drafter and a Finisher seated. Today a real change usually enters through the claim seat instead, and no Finisher is part of the circuit (see [STACK.md](../STACK.md)).
 
 ```
 CODEBASE
