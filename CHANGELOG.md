@@ -11,6 +11,9 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **`Authorization.permits` says where scope is enforced.** Docstring only: scope is checked per edit by
+  `guard.scope_allows` and, on the horsemen path, by `ScopedGrant.permits` (history sweep DR-G9-012 reported that
+  `permits` ignores scope; the check lives at the edit gate). No behaviour change; no test edited.
 - **A horsemen grant is bound to the proposal it approved.** `authorize` records the SHA-256 of the proposal
   (`proposal_digest`, also in the authorization handoff) and `transform` refuses when the proposal or its id changed
   after the grant; phase records are frozen (history sweep DR-G9-006: workflow state was mutable, so a grant was not
