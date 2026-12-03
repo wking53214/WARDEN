@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional
+import hashlib
+import json
 import uuid
 from ..authorization import Unauthorized
 from .authorization_scope import (
@@ -29,7 +31,7 @@ class WorkflowPhase(str, Enum):
     CNS_AUDIT = "CNS_AUDIT"
     RECEIPT = "RECEIPT"
 
-@dataclass
+@dataclass(frozen=True)
 class PhaseRecord:
     phase: WorkflowPhase
     result: str
@@ -54,6 +56,7 @@ class WorkflowState:
     proposal_id: Optional[str] = None
     proposal_payload: Dict[str, Any] = field(default_factory=dict)
     grant: Optional[ScopedGrant] = None
+    proposal_digest: Optional[str] = None
     files_changed: List[str] = field(default_factory=list)
     cns_recommendation: Optional[str] = None
     receipt: Optional[ProductionReceipt] = None
@@ -73,6 +76,11 @@ class WorkflowState:
 #: The phases that must be on the record before a grant, when the workflow is built with
 #: `require_prior_phases=True` (the circuit does). A high-risk class also needs the adversarial phase PASSED.
 PRIOR_PHASES = (WorkflowPhase.ASSAY, WorkflowPhase.GHOST_INSPECT, WorkflowPhase.SWIZZLE_ADVERSARIAL)
+
+def proposal_digest(payload):
+    """SHA-256 of the proposal as approved, so a grant is bound to that exact proposal."""
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 class HorsemenWorkflow:
     def __init__(self, *, assay=None, ghost=None, swizzle=None, require_prior_phases=False):
@@ -192,6 +200,7 @@ class HorsemenWorkflow:
             authority_source=authority_source, authority_provenance=authority_provenance,
         )
         st.grant = grant
+        st.proposal_digest = proposal_digest(st.proposal_payload)
         hof = Handoff.make(
             producer="Warden", consumer="Warden", kind=HandoffKind.AUTHORIZATION,
             repository=st.repository, repository_sha=st.baseline_sha, baseline_id=st.baseline_id,
@@ -199,7 +208,8 @@ class HorsemenWorkflow:
             payload={"authorization_id": grant.authorization_id, "actor": actor,
                      "operation": operation, "subject": subject,
                      "change_class": st.change_class.value,
-                     "adversarial_verdict_id": adversarial_verdict_id},
+                     "adversarial_verdict_id": adversarial_verdict_id,
+                     "proposal_id": st.proposal_id, "proposal_digest": st.proposal_digest},
             result="GRANTED", provenance=grant.authority_provenance,
         )
         st._record(WorkflowPhase.HUMAN_AUTHORIZE, "GRANTED", hof)
@@ -209,6 +219,9 @@ class HorsemenWorkflow:
         st = self.states[workflow_id]
         if not st.grant:
             raise Unauthorized("No scoped grant on file.")
+        if (st.grant.proposal_id != st.proposal_id
+                or proposal_digest(st.proposal_payload) != st.proposal_digest):
+            raise Unauthorized("The proposal changed after it was authorized. REFUSE.")
         if current_sha != st.baseline_sha:
             raise Unauthorized(f"Baseline drifted: frozen={st.baseline_sha} current={current_sha}. REFUSE.")
         validate_scoped(st.grant, operation=operation, subject=subject,

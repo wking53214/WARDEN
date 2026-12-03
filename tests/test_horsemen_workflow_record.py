@@ -105,3 +105,49 @@ def test_the_circuit_builds_a_strict_workflow(monkeypatch, tmp_path):
         circuit.receipt_for_run(result=SimpleNamespace(baseline="b-1"), target=tmp_path, authorization=auth,
                                 baseline_sha=BASE)
     assert seen.get("require_prior_phases") is True
+
+
+def _flow_to_grant():
+    wf = HorsemenWorkflow()
+    st = wf.start(repository="repo", baseline_id="b-1", baseline_sha=BASE,
+                  change_class=ChangeClass.DOCUMENTATION_ONLY)
+    wf.propose(st.workflow_id, {"proposal_id": "p-1", "edits": ["a.md"]})
+    wf.authorize(st.workflow_id, actor="human", operation="edit", subject="a.md", reason="binding test")
+    return wf, st
+
+
+def _transform(wf, st):
+    return wf.transform(st.workflow_id, current_sha=BASE, operation="edit", subject="a.md",
+                        edit_fn=lambda: ["a.md"])
+
+
+def test_the_grant_records_the_digest_of_the_proposal_it_approved():
+    from warden.horsemen.workflow import proposal_digest
+    wf, st = _flow_to_grant()
+    auth = next(h for h in st.handoffs if h.kind == HandoffKind.AUTHORIZATION)
+    assert auth.payload["proposal_digest"] == proposal_digest(st.proposal_payload) == st.proposal_digest
+    assert _transform(wf, st) == ["a.md"]
+
+
+def test_a_proposal_edited_after_the_grant_is_refused():
+    from warden.authorization import Unauthorized
+    wf, st = _flow_to_grant()
+    st.proposal_payload["edits"].append("b.md")
+    with pytest.raises(Unauthorized, match="proposal changed"):
+        _transform(wf, st)
+    assert st.files_changed == []
+
+
+def test_a_new_proposal_after_the_grant_is_refused():
+    from warden.authorization import Unauthorized
+    wf, st = _flow_to_grant()
+    wf.propose(st.workflow_id, {"proposal_id": "p-2", "edits": ["a.md"]})
+    with pytest.raises(Unauthorized, match="proposal changed"):
+        _transform(wf, st)
+
+
+def test_a_phase_record_cannot_be_rewritten():
+    import dataclasses
+    wf, st = _flow_to_grant()
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        st.phases[-1].result = "DENIED"

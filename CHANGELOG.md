@@ -11,6 +11,11 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **A horsemen grant is bound to the proposal it approved.** `authorize` records the SHA-256 of the proposal
+  (`proposal_digest`, also in the authorization handoff) and `transform` refuses when the proposal or its id changed
+  after the grant; phase records are frozen (history sweep DR-G9-006: workflow state was mutable, so a grant was not
+  bound to the exact transition it approved). `WorkflowState` itself stays mutable. New cases in
+  `tests/test_horsemen_workflow_record.py`; no test edited.
 - **The circuit refuses a grant before the earlier phases.** `HorsemenWorkflow(require_prior_phases=True)` refuses
   `authorize` until ASSAY, GHOST_INSPECT and SWIZZLE_ADVERSARIAL are on the record (history sweep DR-G9-014: the
   workflow recorded the phases but did not require them). `receipt_for_run` builds the workflow this way; the default
