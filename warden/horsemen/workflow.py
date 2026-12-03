@@ -70,8 +70,13 @@ class WorkflowState:
             handoff.assert_not_unknown_as_confirmed()
             self.handoffs.append(handoff)
 
+#: The phases that must be on the record before a grant, when the workflow is built with
+#: `require_prior_phases=True` (the circuit does). A high-risk class also needs the adversarial phase PASSED.
+PRIOR_PHASES = (WorkflowPhase.ASSAY, WorkflowPhase.GHOST_INSPECT, WorkflowPhase.SWIZZLE_ADVERSARIAL)
+
 class HorsemenWorkflow:
-    def __init__(self, *, assay=None, ghost=None, swizzle=None):
+    def __init__(self, *, assay=None, ghost=None, swizzle=None, require_prior_phases=False):
+        self.require_prior_phases = require_prior_phases
         self.assay = assay or AssayAdapter()
         self.ghost = ghost or GhostToolsAdapter()
         self.swizzle = swizzle or SwizzleAdapter()
@@ -157,6 +162,11 @@ class HorsemenWorkflow:
         st = self.states[workflow_id]
         if not st.proposal_id:
             raise Unauthorized("Cannot authorize without a proposal.")
+        if self.require_prior_phases:
+            recorded = {p.phase for p in st.phases}
+            missing = [p.value for p in PRIOR_PHASES if p not in recorded]
+            if missing:
+                raise Unauthorized(f"Cannot authorize before these phases are recorded: {', '.join(missing)}.")
         if st.change_class in HIGH_RISK_CLASSES:
             adv_hofs = [h for h in st.handoffs
                         if h.kind == HandoffKind.VERDICT and h.payload.get("phase") == "adversarial"]

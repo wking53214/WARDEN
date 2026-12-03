@@ -11,6 +11,11 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **The circuit refuses a grant before the earlier phases.** `HorsemenWorkflow(require_prior_phases=True)` refuses
+  `authorize` until ASSAY, GHOST_INSPECT and SWIZZLE_ADVERSARIAL are on the record (history sweep DR-G9-014: the
+  workflow recorded the phases but did not require them). `receipt_for_run` builds the workflow this way; the default
+  stays off so direct callers keep today's behaviour. New cases in `tests/test_horsemen_workflow_record.py`; no test
+  edited.
 - **A reinspection names the revision it describes.** `HorsemenWorkflow.ingest_findings` takes `repository_sha`;
   the circuit passes the post-change revision, and a reinspection after a transform without one is refused
   (history sweep DR-G9-015: the record stamped every reinspection with the frozen baseline). New

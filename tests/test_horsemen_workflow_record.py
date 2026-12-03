@@ -49,3 +49,59 @@ def test_a_reinspection_with_nothing_changed_still_defaults_to_the_baseline():
                   change_class=ChangeClass.DOCUMENTATION_ONLY)
     wf.ingest_findings(st.workflow_id, [], phase="reinspect")
     assert _finding_handoffs(st)[0].repository_sha == BASE
+
+
+def _strict_flow():
+    wf = HorsemenWorkflow(require_prior_phases=True)
+    st = wf.start(repository="repo", baseline_id="b-1", baseline_sha=BASE,
+                  change_class=ChangeClass.DOCUMENTATION_ONLY)
+    return wf, st
+
+
+def _authorize(wf, st):
+    return wf.authorize(st.workflow_id, actor="human", operation="edit", subject="a.md", reason="order test")
+
+
+def test_a_strict_workflow_refuses_a_grant_before_the_earlier_phases():
+    from warden.authorization import Unauthorized
+    wf, st = _strict_flow()
+    wf.propose(st.workflow_id, {"proposal_id": "p-1"})
+    with pytest.raises(Unauthorized, match="ASSAY, GHOST_INSPECT, SWIZZLE_ADVERSARIAL"):
+        _authorize(wf, st)
+    wf.ingest_specimens(st.workflow_id, [])
+    wf.ingest_findings(st.workflow_id, [])
+    with pytest.raises(Unauthorized, match="SWIZZLE_ADVERSARIAL"):
+        _authorize(wf, st)
+    assert st.grant is None
+
+
+def test_a_strict_workflow_grants_once_every_earlier_phase_is_recorded():
+    wf, st = _strict_flow()
+    wf.ingest_specimens(st.workflow_id, [])
+    wf.ingest_findings(st.workflow_id, [])
+    wf.ingest_adversarial(st.workflow_id, [])
+    wf.propose(st.workflow_id, {"proposal_id": "p-1"})
+    assert _authorize(wf, st).base.granted
+
+
+def test_the_circuit_builds_a_strict_workflow(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+
+    from warden.authorization import grant
+    from warden.horsemen import circuit
+    seen = {}
+
+    class Built(Exception):
+        pass
+
+    class Spy(circuit.HorsemenWorkflow):
+        def __init__(self, **kw):
+            seen.update(kw)
+            raise Built
+
+    monkeypatch.setattr(circuit, "HorsemenWorkflow", Spy)
+    auth = grant("human", "transform", str(tmp_path), "documentation", "circuit test")
+    with pytest.raises(Built):
+        circuit.receipt_for_run(result=SimpleNamespace(baseline="b-1"), target=tmp_path, authorization=auth,
+                                baseline_sha=BASE)
+    assert seen.get("require_prior_phases") is True
