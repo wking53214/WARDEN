@@ -11,6 +11,12 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **A reinspection names the revision it describes.** `HorsemenWorkflow.ingest_findings` takes `repository_sha`;
+  the circuit passes the post-change revision, and a reinspection after a transform without one is refused
+  (history sweep DR-G9-015: the record stamped every reinspection with the frozen baseline). New
+  `tests/test_horsemen_workflow_record.py`. One test edited for this change: in `tests/test_horsemen_circuit.py`,
+  `test_the_receipt_records_what_the_handoffs_carried` asserted that every handoff carries the baseline SHA; it now
+  asserts that of every handoff but the reinspection, which carries the post-change revision.
 - **Judge pin moves to 0.28.0.** The tested JUDGE moves from `c455556` (0.27.2) to `1004385` (0.28.0, Judge PR #69: the missing-package skip exception is removed, so every skipped test holds a code change again), in `.github/workflows/tests.yml`, `STACK.md`, `docs/WHAT_WORKS.md` and `tests/test_docs.py`. No Warden code changed.
 - **Judge pin moves to 0.27.2.** The tested JUDGE moves from `0880770` (0.6.0) to `c455556` (0.27.2, Judge PR #68, which requires CNS `v4.4.0`), in `.github/workflows/tests.yml`, `STACK.md`, `docs/WHAT_WORKS.md` and `tests/test_docs.py`. Why: the circuit job and the Judge-seat tests now run against the Judge that ships, which includes the claim test rule. No Warden code changed.
 - **Pins move to CNS v4.4.0.** CNS `v4.3.0` to `v4.4.0` (`3c33217`), ghost_tools to `09612f9` (1.11.0), SWIZZLE to `c55b4dc` and ASSAY to `f16c2ec`, in `pyproject.toml`, `.github/workflows/tests.yml` and `STACK.md`. Why: Warden 1.0.0 required CNS `v4.3.0`, so pip could not install it beside a repository that requires `v4.4.0` (WATCHER_MCU). The JUDGE pin is unchanged and moves when Judge's own PR merges.

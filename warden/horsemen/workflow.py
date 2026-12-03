@@ -96,16 +96,22 @@ class HorsemenWorkflow:
         st._record(WorkflowPhase.ASSAY, hof.result or "ok", hof, count=len(specimens))
         return hof
 
-    def ingest_findings(self, workflow_id, findings, *, phase="inspect"):
+    def ingest_findings(self, workflow_id, findings, *, phase="inspect", repository_sha=None):
+        """`repository_sha` is the revision the findings describe. It defaults to the frozen baseline; a
+        reinspection after a transform must name the post-change revision, or the record would claim the
+        findings describe the baseline."""
         st = self.states[workflow_id]
+        if phase == "reinspect" and st.files_changed and repository_sha is None:
+            raise ValueError("A reinspection after a transform needs the post-change revision (repository_sha).")
         if phase == "reinspect":
             st.findings_after = list(findings)
             wf_phase = WorkflowPhase.GHOST_REINSPECT
         else:
             st.findings_before = list(findings)
             wf_phase = WorkflowPhase.GHOST_INSPECT
+        revision = st.baseline_sha if repository_sha is None else repository_sha
         hof = self.ghost.handoff_findings(
-            findings, repository=st.repository, repository_sha=st.baseline_sha,
+            findings, repository=st.repository, repository_sha=revision,
             baseline_id=st.baseline_id, phase=phase,
         )
         st._record(wf_phase, hof.result or "ok", hof, count=len(findings))

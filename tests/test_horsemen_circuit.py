@@ -91,7 +91,8 @@ def test_the_receipt_records_what_the_handoffs_carried(tmp_path, measured, monke
     adversarial = next(h for h in state.handoffs if h.kind == HandoffKind.VERDICT)
     assert adversarial.result == "FAILED" and adversarial.payload["failed_count"] == 1   # the violated attack
     assert adversarial.epistemic_state == EpistemicLabel.CONFIRMED
-    assert all(h.repository_sha == "b" * 40 for h in state.handoffs)
+    assert all(h.repository_sha == "b" * 40 for h in state.handoffs[:-1])
+    assert state.handoffs[-1].repository_sha == "b" * 40 + "+uncommitted"   # the reinspection names the change
 
 
 def test_an_unreadable_answer_key_is_unknown_in_the_receipt_never_no_specimens(tmp_path, measured):
