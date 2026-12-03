@@ -1283,7 +1283,8 @@ class TagTeam:
         # the run, whether or not the run is confined.
         tree_before = _fingerprint(target)
         cover = self._cover_claim  # set for the run on the final tree only
-        hunks = changed_hunks(self._start.files, target) if cover else None  # type: ignore[union-attr]
+        skipped: list[str] = []
+        hunks = changed_hunks(self._start.files, target, skipped) if cover else None  # type: ignore[union-attr]
         run = run_claim_test(target, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
                              data=self._claim_bytes, cover_files=list(hunks) if hunks else None,
                              **({"confine": True} if self.confine_suite else {}))
@@ -1292,7 +1293,8 @@ class TagTeam:
             self._notes.append("Claim test: the claim test changed files of the target while it ran; nothing it "
                                "showed can be used.")
             raise SuiteChangedSource("the claim test changed files of the target while it ran")
-        record = {"ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
+        record: dict[str, object] = {
+                  "ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
                   "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
                   "reason": _plain(run.reason or "", 160)}
         if cover:
@@ -1300,7 +1302,7 @@ class TagTeam:
                 record["changed_lines"] = {"checked": False, "why": "the starting files were not kept, so the changed "
                                                                    "lines cannot be told"}
             elif hunks:
-                record["changed_lines"] = coverage_record(hunks, getattr(run, "executed", None))
+                record["changed_lines"] = coverage_record(hunks, getattr(run, "executed", None), skipped)
                 if run.ran and run.passed and not (run.failed or run.errors):
                     record["hunk_revert"] = self._revert_runs(target, python)
                     record["mutants"] = self._mutant_runs(target, python, hunks, getattr(run, "executed", None))
@@ -1335,8 +1337,10 @@ class TagTeam:
         return {"checked": True, "results": results, "skipped": max(0, len(variants) - MAX_REVERTS)}
 
     def _revert_one(self, target: Path, python: str, rel: str, text: Optional[str]) -> str:
-        with tempfile.TemporaryDirectory(prefix="warden-revert-") as folder:
-            copy, total = Path(folder) / "tree", 0
+        # The copy carries a neutral name and the target's own last folder name, so the claim test cannot tell it from
+        # the real tree by its path alone (review H2; a determined claimant can still find a difference).
+        with tempfile.TemporaryDirectory(prefix="tmp") as folder:
+            copy, total = Path(folder) / Path(target).name, 0
             for path in iter_tree(target):
                 name = path.relative_to(target)
                 if not path.is_file() or any(part in _SKIP for part in name.parts):
@@ -1347,7 +1351,7 @@ class TagTeam:
                 (copy / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, copy / name)
             if text is None:
-                (copy / rel).unlink()
+                (copy / rel).unlink(missing_ok=True)
             else:
                 (copy / rel).write_text(text, encoding="utf-8")
             run = run_claim_test(copy, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
@@ -1355,11 +1359,14 @@ class TagTeam:
                                  **({"confine": True} if self.confine_suite else {}))
             if not run.ran:
                 return "unknown"
-            if run.failed or run.errors:
+            # An assertion that fails is what a test about the change does. An error with nothing failed (an import
+            # that broke, a copy the run could not read) shows nothing about the test (review H4), and a variant
+            # counts only if the copy's own file was the code that ran: an installed copy of the project would run
+            # the final code and pass whatever was undone here.
+            ran_copy = text is None or bool((getattr(run, "executed", None) or {}).get(rel))
+            if run.failed and ran_copy:
                 return "caught"
-            # Still passing. It counts only if the copy's own file was the code that ran: an installed copy of the
-            # project would run the final code and pass whatever was undone here.
-            if run.passed and text is not None and (getattr(run, "executed", None) or {}).get(rel):
+            if run.passed and not run.failed and not run.errors and text is not None and ran_copy:
                 return "survived"
             return "unknown"
 

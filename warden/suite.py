@@ -186,6 +186,12 @@ import json, os, sys, threading
 _FILES = {}
 _HIT = {}
 _CAP = 200000
+# Everything the plugin needs is read once, when it is imported and before any test code runs, and the variables are
+# removed from the environment, so a claim test cannot switch the tracer off by changing them (review H1).
+_REPORT = os.environ.pop("WARDEN_COVER_REPORT", None)
+_NONCE = os.environ.get("WARDEN_SUITE_NONCE")
+_ROOT = os.environ.pop("WARDEN_COVER_ROOT", None)
+_WANTED = os.environ.pop("WARDEN_COVER_FILES", None)
 
 
 def _local(frame, event, arg):
@@ -206,15 +212,14 @@ def _trace(frame, event, arg):
 
 
 def _start():
-    root = os.environ.get("WARDEN_COVER_ROOT")
     try:
-        wanted = json.loads(os.environ.get("WARDEN_COVER_FILES") or "[]")
+        wanted = json.loads(_WANTED or "[]")
     except ValueError:
         wanted = []
     for rel in wanted:
-        real = os.path.realpath(os.path.join(root, rel))
+        real = os.path.realpath(os.path.join(_ROOT, rel))
         _FILES[real] = rel
-        _FILES[os.path.join(root, rel)] = rel
+        _FILES[os.path.join(_ROOT, rel)] = rel
     if _FILES:
         sys.settrace(_trace)
         threading.settrace(_trace)
@@ -225,13 +230,13 @@ _start()
 
 def pytest_sessionfinish(session, exitstatus):
     sys.settrace(None)
-    path = os.environ.get("WARDEN_COVER_REPORT")
+    path = _REPORT
     if not path:
         return
     out = {}
     for name, lines in _HIT.items():
         out.setdefault(_FILES[name], set()).update(lines)
-    body = {"nonce": os.environ.get("WARDEN_SUITE_NONCE"),
+    body = {"nonce": _NONCE,
             "executed": {rel: sorted(lines) for rel, lines in sorted(out.items())}}
     tmp = path + ".part"
     with open(tmp, "w", encoding="utf-8") as handle:
@@ -506,6 +511,11 @@ def run_claim_test(target: Path, python: str, claim_file: Path, timeout: float =
         # settings nor looks in the folders above (which a confined run may not read).
         ini = Path(folder) / "pytest.ini"
         paths = target_pythonpath(target)
+        # A src layout is put on the path too (a project installed in editable mode reaches its own src, which a copy of
+        # the tree, or a confined run, could not read otherwise: review H4).
+        src = (Path(target) / "src").resolve()
+        if src.is_dir() and not any(ch.isspace() for ch in str(src)) and str(src) not in paths:
+            paths = [*paths, str(src)]
         # The target's own `pythonpath` setting (a src layout, say) is kept, as absolute folders inside the target,
         # so the claim test imports the code the way the target's suite does; no other target setting applies.
         ini.write_text("[pytest]\n" + (f"pythonpath = {' '.join(paths)}\n" if paths else ""), encoding="utf-8")

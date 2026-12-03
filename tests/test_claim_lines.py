@@ -43,7 +43,8 @@ def test_a_claim_test_that_runs_the_changed_line_is_counted(tmp_path):
     hunks = _hunks(tmp_path)
     run, rec = _claim(tmp_path, "import mod\ndef test_a():\n    assert mod.f(5) == 'large'\n", hunks)
     assert run.ran and run.passed == 1
-    assert rec == {"checked": True, "files": [{"file": "mod.py", "hunks": [{"executable": 1, "executed": 1}]}]}
+    assert rec == {"checked": True, "skipped": 0,
+                   "files": [{"file": "mod.py", "hunks": [{"executable": 1, "executed": 1}]}]}
 
 
 def test_a_claim_test_that_misses_the_changed_line_is_counted_as_missing(tmp_path):
