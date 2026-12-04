@@ -34,6 +34,8 @@ class ProductionReceipt:
     handoff_ids: List[str] = field(default_factory=list)
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     schema_version: str = "1.0.0"
+    #: How the approver was checked, in words; for a signed approval it names the signing key's fingerprint.
+    authority_provenance: str = ""
 
     def __post_init__(self):
         if self.cns_readiness == "UNKNOWN" and self.final_verdict == "CNS_READY":

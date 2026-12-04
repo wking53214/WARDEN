@@ -64,3 +64,12 @@ def confirmed_on_terminal(monkeypatch):
     `warden.approval.confirm_on_terminal` reads /dev/tty and answers "" when nobody is there."""
     import warden.approval as approval
     monkeypatch.setattr(approval, "confirm_on_terminal", lambda *a, **kw: approval.TERMINAL)
+
+
+@pytest.fixture
+def signed_by_person(monkeypatch):
+    """Stands in for a person who signed this exact run with a key on the approver list. Only tests may do this;
+    `tests/test_signed_approval.py` runs the real signature check end to end, with real keys."""
+    from warden import cli
+    from warden.authorization import SIGNATURE
+    monkeypatch.setattr(cli, "_verification", lambda *a, **kw: {"verified_by": SIGNATURE, "approver_key": "SHA256:test"})
