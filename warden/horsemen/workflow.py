@@ -73,8 +73,8 @@ class WorkflowState:
             handoff.assert_not_unknown_as_confirmed()
             self.handoffs.append(handoff)
 
-#: The phases that must be on the record before a grant, when the workflow is built with
-#: `require_prior_phases=True` (the circuit does). A high-risk class also needs the adversarial phase PASSED.
+#: The phases that must be on the record before a grant. This is the default; a caller opts out
+#: only by building the workflow with `require_prior_phases=False`. A high-risk class also needs the adversarial phase PASSED.
 PRIOR_PHASES = (WorkflowPhase.ASSAY, WorkflowPhase.GHOST_INSPECT, WorkflowPhase.SWIZZLE_ADVERSARIAL)
 
 def proposal_digest(payload):
@@ -83,7 +83,7 @@ def proposal_digest(payload):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 class HorsemenWorkflow:
-    def __init__(self, *, assay=None, ghost=None, swizzle=None, require_prior_phases=False):
+    def __init__(self, *, assay=None, ghost=None, swizzle=None, require_prior_phases=True):
         self.require_prior_phases = require_prior_phases
         self.assay = assay or AssayAdapter()
         self.ghost = ghost or GhostToolsAdapter()

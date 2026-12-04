@@ -13,7 +13,7 @@ AFTER = "1" * 40
 
 
 def _flow_to_transform():
-    wf = HorsemenWorkflow()
+    wf = HorsemenWorkflow(require_prior_phases=False)
     st = wf.start(repository="repo", baseline_id="b-1", baseline_sha=BASE,
                   change_class=ChangeClass.DOCUMENTATION_ONLY)
     wf.ingest_specimens(st.workflow_id, [])
@@ -108,7 +108,7 @@ def test_the_circuit_builds_a_strict_workflow(monkeypatch, tmp_path):
 
 
 def _flow_to_grant():
-    wf = HorsemenWorkflow()
+    wf = HorsemenWorkflow(require_prior_phases=False)
     st = wf.start(repository="repo", baseline_id="b-1", baseline_sha=BASE,
                   change_class=ChangeClass.DOCUMENTATION_ONLY)
     wf.propose(st.workflow_id, {"proposal_id": "p-1", "edits": ["a.md"]})
@@ -151,3 +151,14 @@ def test_a_phase_record_cannot_be_rewritten():
     wf, st = _flow_to_grant()
     with pytest.raises(dataclasses.FrozenInstanceError):
         st.phases[-1].result = "DENIED"
+
+
+def test_a_workflow_is_strict_by_default():
+    from warden.authorization import Unauthorized
+    wf = HorsemenWorkflow()
+    assert wf.require_prior_phases is True
+    st = wf.start(repository="repo", baseline_id="b-1", baseline_sha=BASE,
+                  change_class=ChangeClass.DOCUMENTATION_ONLY)
+    wf.propose(st.workflow_id, {"proposal_id": "p-1"})
+    with pytest.raises(Unauthorized, match="ASSAY, GHOST_INSPECT, SWIZZLE_ADVERSARIAL"):
+        _authorize(wf, st)
