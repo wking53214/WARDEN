@@ -29,6 +29,14 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
   `tests/test_claim_row.py` use a new `signed_by_person` fixture (or `verified_by="signature"`) in place of
   `confirmed_on_terminal`, which they used to stand for a verified person.
 
+- **Every horsemen workflow is strict by default.** `HorsemenWorkflow()` now defaults to `require_prior_phases=True`,
+  so `authorize` refuses a grant until ASSAY, GHOST_INSPECT and SWIZZLE_ADVERSARIAL are on the record, wherever the
+  workflow is built (history sweep DR-G9-014 follow-up: the strict check was opt-in, so a caller other than the
+  circuit got the old order). A caller that means to skip the phases must now say `require_prior_phases=False`.
+  Tests edited (setup only, assertions unchanged): `tests/test_authorization_scope.py::test_workflow_rejects_repository_scope_mismatch_before_edit`
+  and the `_flow_to_transform` and `_flow_to_grant` helpers in `tests/test_horsemen_workflow_record.py` (six tests)
+  now pass `require_prior_phases=False`, because none of them tests phase order. New case:
+  `test_a_workflow_is_strict_by_default`.
 - **`Authorization.permits` says where scope is enforced.** Docstring only: scope is checked per edit by
   `guard.scope_allows` and, on the horsemen path, by `ScopedGrant.permits` (history sweep DR-G9-012 reported that
   `permits` ignores scope; the check lives at the edit gate). No behaviour change; no test edited.

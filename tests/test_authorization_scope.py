@@ -122,7 +122,7 @@ def test_workflow_rejects_repository_scope_mismatch_before_edit():
     from warden.horsemen import HorsemenWorkflow
     from warden.horsemen.authorization_scope import ScopeViolation
 
-    wf = HorsemenWorkflow()
+    wf = HorsemenWorkflow(require_prior_phases=False)
     st = wf.start(
         repository="repo-A",
         baseline_id="baseline-1",
