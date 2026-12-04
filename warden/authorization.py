@@ -91,6 +91,9 @@ class Authorization:
         return "human_operator" if self.verified_by else "unverified_claim"
 
     def permits(self, operation: str, subject: str) -> bool:
+        """Whether this grant covers `operation` on `subject`. `scope` is not checked here: it is enforced per edit
+        by `guard.scope_allows` (a documentation grant covers prose only), and the horsemen path checks its own
+        `ScopeSpec` in `horsemen.authorization_scope.ScopedGrant.permits`."""
         return (
             self.granted
             and self.operation == operation

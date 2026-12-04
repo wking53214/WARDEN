@@ -74,7 +74,7 @@ def receipt_for_run(*, result: Any, target: Path, authorization: Optional[Author
         raise Unauthorized("A receipt is written only for a run that had a human grant.")
     change_class = SCOPE_CLASSES.get(authorization.scope, ChangeClass.CLEANUP)
     assay, ghost, swizzle = AssayAdapter(assay_root), GhostToolsAdapter(), SwizzleAdapter()
-    flow = HorsemenWorkflow(assay=assay, ghost=ghost, swizzle=swizzle)
+    flow = HorsemenWorkflow(assay=assay, ghost=ghost, swizzle=swizzle, require_prior_phases=True)
     repository = str(Path(target).resolve())
     state = flow.start(repository=repository, baseline_id=result.baseline or "unfingerprinted",
                        baseline_sha=baseline_sha, change_class=change_class)
@@ -108,13 +108,13 @@ def receipt_for_run(*, result: Any, target: Path, authorization: Optional[Author
     if changed:
         flow.transform(wid, current_sha=baseline_sha, operation=authorization.operation,
                        subject=authorization.subject, edit_fn=lambda: changed)
-    flow.ingest_findings(wid, [_finding(d) for d in result.reobserved], phase="reinspect")
+    after = baseline_sha + ("+uncommitted" if changed and not result.put_back else "")
+    flow.ingest_findings(wid, [_finding(d) for d in result.reobserved], phase="reinspect", repository_sha=after)
     if result.put_back:
         state.notes.append("UNKNOWN: the changes were put back, so nothing stands in the tree")
     unmeasured = [f"UNKNOWN: {name} was not measured" for name in result.unmeasured]
     state.notes.extend(unmeasured)
 
-    after = baseline_sha + ("+uncommitted" if changed and not result.put_back else "")
     verdict = _FINAL_VERDICTS.get(result.decision, result.decision)
     if verdict == "APPROVED" and not authorization.verified_by:
         verdict = "REQUIRES_HUMAN_REVIEW"   # an unverified approver can not carry a change to APPROVED

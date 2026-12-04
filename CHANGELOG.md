@@ -11,6 +11,25 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **`Authorization.permits` says where scope is enforced.** Docstring only: scope is checked per edit by
+  `guard.scope_allows` and, on the horsemen path, by `ScopedGrant.permits` (history sweep DR-G9-012 reported that
+  `permits` ignores scope; the check lives at the edit gate). No behaviour change; no test edited.
+- **A horsemen grant is bound to the proposal it approved.** `authorize` records the SHA-256 of the proposal
+  (`proposal_digest`, also in the authorization handoff) and `transform` refuses when the proposal or its id changed
+  after the grant; phase records are frozen (history sweep DR-G9-006: workflow state was mutable, so a grant was not
+  bound to the exact transition it approved). `WorkflowState` itself stays mutable. New cases in
+  `tests/test_horsemen_workflow_record.py`; no test edited.
+- **The circuit refuses a grant before the earlier phases.** `HorsemenWorkflow(require_prior_phases=True)` refuses
+  `authorize` until ASSAY, GHOST_INSPECT and SWIZZLE_ADVERSARIAL are on the record (history sweep DR-G9-014: the
+  workflow recorded the phases but did not require them). `receipt_for_run` builds the workflow this way; the default
+  stays off so direct callers keep today's behaviour. New cases in `tests/test_horsemen_workflow_record.py`; no test
+  edited.
+- **A reinspection names the revision it describes.** `HorsemenWorkflow.ingest_findings` takes `repository_sha`;
+  the circuit passes the post-change revision, and a reinspection after a transform without one is refused
+  (history sweep DR-G9-015: the record stamped every reinspection with the frozen baseline). New
+  `tests/test_horsemen_workflow_record.py`. One test edited for this change: in `tests/test_horsemen_circuit.py`,
+  `test_the_receipt_records_what_the_handoffs_carried` asserted that every handoff carries the baseline SHA; it now
+  asserts that of every handoff but the reinspection, which carries the post-change revision.
 - **Judge pin moves to 0.28.0.** The tested JUDGE moves from `c455556` (0.27.2) to `1004385` (0.28.0, Judge PR #69: the missing-package skip exception is removed, so every skipped test holds a code change again), in `.github/workflows/tests.yml`, `STACK.md`, `docs/WHAT_WORKS.md` and `tests/test_docs.py`. No Warden code changed.
 - **Judge pin moves to 0.27.2.** The tested JUDGE moves from `0880770` (0.6.0) to `c455556` (0.27.2, Judge PR #68, which requires CNS `v4.4.0`), in `.github/workflows/tests.yml`, `STACK.md`, `docs/WHAT_WORKS.md` and `tests/test_docs.py`. Why: the circuit job and the Judge-seat tests now run against the Judge that ships, which includes the claim test rule. No Warden code changed.
 - **Pins move to CNS v4.4.0.** CNS `v4.3.0` to `v4.4.0` (`3c33217`), ghost_tools to `09612f9` (1.11.0), SWIZZLE to `c55b4dc` and ASSAY to `f16c2ec`, in `pyproject.toml`, `.github/workflows/tests.yml` and `STACK.md`. Why: Warden 1.0.0 required CNS `v4.3.0`, so pip could not install it beside a repository that requires `v4.4.0` (WATCHER_MCU). The JUDGE pin is unchanged and moves when Judge's own PR merges.
