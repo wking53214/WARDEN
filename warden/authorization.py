@@ -13,6 +13,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 
+#: `Authorization.verified_by` for an approval signed with a key on the approver list.
+SIGNATURE = "signature"
+
+
 class Unauthorized(RuntimeError):
     """A transformation was asked to apply without a granted authorization."""
 
@@ -81,14 +85,18 @@ class Authorization:
     at: str
     policy_version: str = "warden-0.1"
     #: How the approver was checked, or "" when nobody checked: the actor is only a name somebody typed.
-    #: "terminal" means a person answered a fresh challenge on the controlling terminal (`warden.approval`).
+    #: "signature" means the approver signed this exact run with a key on Warden's approver list
+    #: (`warden.signed_approval`). "terminal" means somebody answered a fresh challenge on the controlling terminal
+    #: (`warden.approval`); a process that owns a pseudo-terminal can do that, so it is recorded but proves nothing.
     verified_by: str = ""
+    #: The fingerprint of the key that signed the approval (`SHA256:...`), set only when `verified_by` is "signature".
+    approver_key: str = ""
 
     @property
     def authority(self) -> str:
-        """The authority this grant may claim in a receipt. "human_operator" only when the approver was verified;
-        a typed name alone is an `unverified_claim`."""
-        return "human_operator" if self.verified_by else "unverified_claim"
+        """The authority this grant may claim in a receipt. "human_operator" only for a signed approval; a typed
+        name, or a name confirmed on a terminal, is an `unverified_claim`."""
+        return "human_operator" if self.verified_by == SIGNATURE else "unverified_claim"
 
     def permits(self, operation: str, subject: str) -> bool:
         """Whether this grant covers `operation` on `subject`. `scope` is not checked here: it is enforced per edit
@@ -124,6 +132,7 @@ def grant(
     scope: str,
     reason: str,
     verified_by: str = "",
+    approver_key: str = "",
 ) -> Authorization:
     if not actor.strip() or not canonical(actor) or is_stack_actor(actor):
         raise Unauthorized(
@@ -142,4 +151,5 @@ def grant(
         granted=True,
         at=now_iso(),
         verified_by=verified_by,
+        approver_key=approver_key if verified_by == SIGNATURE else "",
     )

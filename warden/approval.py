@@ -8,9 +8,9 @@ What changed: a grant is `human_operator` only when `confirm_on_terminal` return
 somebody answered a fresh, random challenge on the controlling terminal. Anything else is an
 `unverified_claim`, the receipt says so, and a run with an unverified approver can not reach APPROVED.
 
-What this does NOT do: it is not a signature. A process that owns a pseudo-terminal can answer the challenge. It
-raises the bar from "type any name" to "operate the person's terminal"; the real fix is a signed approval
-checked against a roster of approvers (HUMANITY and SIGNET), which Warden does not yet call.
+What this does NOT do: it is not a signature. A process that owns a pseudo-terminal can answer the challenge, so
+since signed approvals (`warden.signed_approval`) a terminal answer is recorded as "terminal" but no longer makes a
+grant `human_operator`: only a signature does. The challenge is still asked when no signed approval is given.
 """
 
 from __future__ import annotations
@@ -62,8 +62,11 @@ def _read_tty(prompt: str, tty_path: str) -> Optional[str]:
         os.close(fd)
 
 
-def describe(actor: str, verified_by: str) -> str:
+def describe(actor: str, verified_by: str, key: str = "") -> str:
     """Words for a receipt or a log: who approved and how well that is known."""
-    if verified_by:
-        return f"approved by {actor}, confirmed on the terminal"
-    return f"name given as {actor!r}; NOT verified (nobody confirmed it on a terminal)"
+    if verified_by == "signature":
+        return f"approved by {actor}, signed with key {key or 'unknown'}"
+    if verified_by == TERMINAL:
+        return (f"name given as {actor!r}, confirmed on a terminal; NOT verified (a terminal answer is not a "
+                "signature)")
+    return f"name given as {actor!r}; NOT verified (no signed approval)"
