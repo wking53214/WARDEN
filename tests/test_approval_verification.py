@@ -70,7 +70,9 @@ def test_a_typed_name_alone_never_claims_to_be_a_human():
     for name in ("william", "Claude Code agent", "Alan"):
         auth = grant(name, "transform", "/x", "code", "r")
         assert auth.verified_by == "" and auth.authority == "unverified_claim"
-    assert grant("william", "transform", "/x", "code", "r", verified_by="terminal").authority == "human_operator"
+    # A terminal answer is recorded, but a process that owns a pseudo-terminal can give it: not a human claim.
+    assert grant("william", "transform", "/x", "code", "r", verified_by="terminal").authority == "unverified_claim"
+    assert grant("william", "transform", "/x", "code", "r", verified_by="signature").authority == "human_operator"
 
 
 def _receipt(tmp_path, actor, verified_by):
@@ -92,8 +94,13 @@ def test_alans_exploit_an_agent_name_does_not_get_a_human_receipt_or_approval(tm
     assert any("not verified" in u for u in data["unknowns"])
 
 
-def test_a_verified_approver_still_reaches_approved(tmp_path, measured):  # noqa: F811
+def test_a_terminal_answer_alone_no_longer_reaches_approved(tmp_path, measured):  # noqa: F811
     data = _receipt(tmp_path, "william", "terminal")
+    assert data["authority_source"] == "unverified_claim" and data["final_verdict"] == "REQUIRES_HUMAN_REVIEW"
+
+
+def test_a_signed_approver_still_reaches_approved(tmp_path, measured):  # noqa: F811
+    data = _receipt(tmp_path, "william", "signature")
     assert data["authority_source"] == "human_operator" and data["final_verdict"] == "APPROVED"
 
 

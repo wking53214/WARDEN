@@ -10,10 +10,12 @@ Four things are public: the command line, the exit codes, the run record and the
 
 Warden has four commands: `tagteam`, `keep`, `chronicle` and `audit`. Each option below keeps its name and its meaning.
 
-- `tagteam`: `--verbose`, `--ghost-root`, `--drafter`, `--claim-commit`, `--claim-repo`, `--claim-diff`, `--claim-subject`, `--claim-author`, `--claim-test`, `--judge`, `--finisher`, `--isolate-seats`, `--no-isolation`, `--max-cycles`, `--ghost-timeout`, `--suite-timeout`, `--suite-runner`, `--suite-always`, `--seat-timeout`, `--swizzle-root`, `--assay-root`, `--allow-uncommitted-instruments`, `--assay-floor`, `--from-ghost`, `--stack`, `--join`, `--ghost-external`, `--stack-manifest`, `--cns`, `--authorize`, `--reason`, `--scope`, `--receipt`, `--chronicle`, `--reuse-chronicle-suite`
-- `keep`: `--verbose`, `--digest`, `--authorize`, `--reason`, `--chronicle`
+- `tagteam`: `--verbose`, `--ghost-root`, `--drafter`, `--claim-commit`, `--claim-repo`, `--claim-diff`, `--claim-subject`, `--claim-author`, `--claim-test`, `--judge`, `--finisher`, `--isolate-seats`, `--no-isolation`, `--max-cycles`, `--ghost-timeout`, `--suite-timeout`, `--suite-runner`, `--suite-always`, `--seat-timeout`, `--swizzle-root`, `--assay-root`, `--allow-uncommitted-instruments`, `--assay-floor`, `--from-ghost`, `--stack`, `--join`, `--ghost-external`, `--stack-manifest`, `--cns`, `--authorize`, `--reason`, `--approval`, `--scope`, `--receipt`, `--chronicle`, `--reuse-chronicle-suite`
+- `keep`: `--verbose`, `--digest`, `--authorize`, `--reason`, `--approval`, `--chronicle`
 - `chronicle`: `--verbose`, `--origin`
-- `audit`: `--verbose`, `--ghost-root`, `--from-ghost`, `--authorize`, `--reason`
+- `audit`: `--verbose`, `--ghost-root`, `--from-ghost`, `--authorize`, `--reason`, `--approval`
+
+Two later commands, `approval-request` and `approvers` (added after 1.0.0, for signed approvals), are not yet promised here.
 
 Not promised: the wording of help text, warnings and messages printed to the screen.
 

@@ -264,6 +264,7 @@ class HorsemenWorkflow:
             baseline_id=st.baseline_id, transformation_id=f"xform_{uuid.uuid4().hex[:12]}",
             proposal_id=st.proposal_id or "", authorization_id=st.grant.authorization_id,
             actor=st.grant.base.actor, authority_source=st.grant.authority_source,
+            authority_provenance=st.grant.authority_provenance,
             change_class=st.change_class.value, scope_summary=st.grant.base.scope,
             findings_addressed=sorted(before_ids - after_ids), findings_remaining=sorted(after_ids),
             unknowns=[n for n in st.notes if "UNKNOWN" in n],

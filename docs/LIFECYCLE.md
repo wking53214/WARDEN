@@ -187,6 +187,34 @@ just before it writes anything, so what a red suite ends as depends on what was 
 
 Every one of these writes nothing and none exits 0. (`tests/test_red_suite_from_the_start.py`.)
 
+### Signed approvals
+
+`--authorize NAME` alone is a typed name, and a terminal answer can be given by any program that owns a
+pseudo-terminal, so neither makes a run `human_operator`. A signed approval does: the approver signs the exact run
+with their own SSH key, kept locked with a passphrase (or on a hardware key).
+
+Once, make the approver list from your public key (a key you made with `ssh-keygen -t ed25519`, with a passphrase):
+
+    warden approvers init ~/.ssh/warden_approval.pub --name wking53214
+
+For each run, write the request, sign it in your own terminal, and pass it to the run:
+
+    warden approval-request tagteam PATH --authorize wking53214 --reason "why" --scope code --out approval.txt
+    ssh-keygen -Y sign -n warden-approval -f ~/.ssh/warden_approval approval.txt
+    warden tagteam PATH ... --authorize wking53214 --reason "why" --scope code --approval approval.txt
+
+The request names the approver, the operation, the folder, the scope, the reason, the folder's git commit and an
+expiry (30 minutes by default, 24 hours at most). Warden rebuilds each of these from the run and refuses the run,
+exit 5, when any differs, the time has passed, the signature is not by that name's key on the list, or the
+signature was already used. `keep` and `audit` take `--approval` the same way (`approval-request keep ... --digest
+D`, `approval-request audit ...`). The receipt records the signing key's fingerprint.
+
+The list lives at `$WARDEN_ALLOWED_SIGNERS` or `~/.config/warden/allowed_signers`. Change it only with
+`warden approvers update NEWLIST --signature NEWLIST.sig`, where the signature (`ssh-keygen -Y sign -n
+warden-approvers`) is by a key already on the list; a list edited by hand no longer matches its digest file and no
+approval is checked against it. Never type the passphrase where an agent can read it. What this does not stop is in
+LIMITS.
+
 ### Held results and `warden keep`
 
 An unverified result is never left standing by a run. When `tagteam` ends

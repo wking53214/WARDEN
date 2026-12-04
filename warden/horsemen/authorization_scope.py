@@ -91,7 +91,7 @@ def grant_scoped(*, actor, operation, subject, scope, change_class, proposal_id,
         )
     if not authority_provenance.strip():
         authority_provenance = (
-            f"human grant by {actor}, confirmed on the terminal" if authority_source == "human_operator"
+            f"human grant by {actor}, signed with a key on the approver list" if authority_source == "human_operator"
             else f"name given as {actor!r}; NOT verified")
     base = base_grant(
         actor=actor, operation=operation, subject=subject,

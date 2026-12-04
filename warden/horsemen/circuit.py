@@ -19,6 +19,7 @@ import logging
 from pathlib import Path
 from typing import Any, Optional
 
+from .. import approval
 from ..authorization import Authorization
 from .adapters import (AssayAdapter, AssayUnavailable, GhostFinding, GhostToolsAdapter, SwizzleAdapter,
                        SwizzleVerdict)
@@ -98,10 +99,12 @@ def receipt_for_run(*, result: Any, target: Path, authorization: Optional[Author
                        "intents": [p.intent for p in proposals][:20]})
     flow.authorize(wid, actor=authorization.actor, operation=authorization.operation,
                    subject=authorization.subject, reason=authorization.reason,
-                   authority_source=authorization.authority)
-    if not authorization.verified_by:
+                   authority_source=authorization.authority,
+                   authority_provenance=approval.describe(authorization.actor, authorization.verified_by,
+                                                          authorization.approver_key))
+    if authorization.authority != "human_operator":
         state.notes.append("UNKNOWN: the approver's identity was not verified "
-                           "(a name was typed; nobody confirmed it on a terminal)")
+                           "(no signed approval; a typed name or a terminal answer is not a signature)")
 
     changed = sorted({e.path for c in result.cycles if c.applied and c.proposal for e in c.proposal.edits}
                      | {e.path for e in (result.finish.edits if result.finish is not None and result.finished else ())})
@@ -116,7 +119,7 @@ def receipt_for_run(*, result: Any, target: Path, authorization: Optional[Author
     state.notes.extend(unmeasured)
 
     verdict = _FINAL_VERDICTS.get(result.decision, result.decision)
-    if verdict == "APPROVED" and not authorization.verified_by:
+    if verdict == "APPROVED" and authorization.authority != "human_operator":
         verdict = "REQUIRES_HUMAN_REVIEW"   # an unverified approver can not carry a change to APPROVED
     receipt = flow.finalize(wid, after_revision=after, final_verdict=verdict, cns_readiness="UNKNOWN")
     logger.info("receipt %s: %s, %d handoff(s)", receipt.receipt_id, receipt.final_verdict, len(receipt.handoff_ids))

@@ -24,8 +24,8 @@ from typing import Any, Optional, Sequence
 from pathlib import Path
 
 from . import CONTRACT, __version__
-from .authorization import Unauthorized, grant
-from . import approval
+from .authorization import SIGNATURE, Unauthorized, grant
+from . import approval, signed_approval
 from . import audit as audit_file, gitstate, held, isolation, runstate, seatproc, textio, versions
 from . import chronicle
 from . import claim as claimseat
@@ -639,6 +639,11 @@ def _main(argv: list[str] | None) -> int:
                           "named checkout is verified at its commit and joined for Ghost. CNS is read, never written")
     p_t.add_argument("--authorize", default=None, metavar="ACTOR")
     p_t.add_argument("--reason", default="")
+    p_t.add_argument("--approval", type=Path, default=None, metavar="FILE",
+                     help="a signed approval request (from `warden approval-request`, signed into FILE.sig with "
+                          "`ssh-keygen -Y sign -n warden-approval`). Only a signature that holds for exactly this run "
+                          "makes the approver human_operator; one that does not hold refuses the run. Without it the "
+                          "terminal challenge is asked, and its answer is recorded but is not a signature")
     p_t.add_argument("--scope", default="documentation",
                      help="documentation: real prose only (.md, .rst, .txt; not requirements, LICENSE, NOTICE "
                           "or CMakeLists.txt). code: anything outside tests, test and build config, CI, "
@@ -670,6 +675,11 @@ def _main(argv: list[str] | None) -> int:
     p_k.add_argument("--authorize", default=None, metavar="ACTOR",
                      help="the human approving this exact result; without it nothing is applied")
     p_k.add_argument("--reason", default="")
+    p_k.add_argument("--approval", type=Path, default=None, metavar="FILE",
+                     help="a signed approval request (from `warden approval-request`, signed into FILE.sig with "
+                          "`ssh-keygen -Y sign -n warden-approval`). Only a signature that holds for exactly this run "
+                          "makes the approver human_operator; one that does not hold refuses the run. Without it the "
+                          "terminal challenge is asked, and its answer is recorded but is not a signature")
     p_k.add_argument("--chronicle", type=Path, default=None, metavar="DIR",
                      help="append a line saying who kept which digest, and when, to the chronicle in DIR")
 
@@ -685,6 +695,36 @@ def _main(argv: list[str] | None) -> int:
     p_a.add_argument("--authorize", default=None, metavar="ACTOR",
                      help="write the file; without it the result is printed and nothing is written")
     p_a.add_argument("--reason", default="")
+    p_a.add_argument("--approval", type=Path, default=None, metavar="FILE",
+                     help="a signed approval request (from `warden approval-request`, signed into FILE.sig with "
+                          "`ssh-keygen -Y sign -n warden-approval`). Only a signature that holds for exactly this run "
+                          "makes the approver human_operator; one that does not hold refuses the run. Without it the "
+                          "terminal challenge is asked, and its answer is recorded but is not a signature")
+
+    p_r = sub.add_parser("approval-request", parents=[common],
+                         help="write the request a person signs to approve one run (see `--approval`)")
+    p_r.add_argument("kind", choices=("tagteam", "keep", "audit"), help="the command the approval is for")
+    p_r.add_argument("path", type=Path, help="the folder that command will be run on")
+    p_r.add_argument("--authorize", required=True, metavar="NAME",
+                     help="the approver, as named on the approver list (for example wking53214)")
+    p_r.add_argument("--reason", required=True)
+    p_r.add_argument("--scope", default="documentation", help="for tagteam: the --scope the run will use")
+    p_r.add_argument("--digest", default=None, help="for keep: the held digest to keep")
+    p_r.add_argument("--minutes", type=int, default=signed_approval.DEFAULT_MINUTES,
+                     help=f"how long the approval lasts (1 to {signed_approval.MAX_MINUTES}; default "
+                          f"{signed_approval.DEFAULT_MINUTES})")
+    p_r.add_argument("--out", type=Path, required=True, metavar="FILE",
+                     help="where to write the request; it must not exist yet. The signature goes to FILE.sig")
+
+    p_v = sub.add_parser("approvers", parents=[common],
+                         help="show, start or change the list of keys that may sign approvals")
+    p_v.add_argument("action", choices=("show", "init", "update"))
+    p_v.add_argument("file", type=Path, nargs="?", default=None,
+                     help="init: your SSH public key file. update: the new approver list")
+    p_v.add_argument("--name", default=None, help="init: your approver name (letters, digits, . _ @ + -)")
+    p_v.add_argument("--signature", type=Path, default=None, metavar="FILE",
+                     help="update: the new list signed with `ssh-keygen -Y sign -n warden-approvers` by a key "
+                          "already on the list")
 
     try:
         args = parser.parse_args(argv)
@@ -700,6 +740,10 @@ def _main(argv: list[str] | None) -> int:
         return _keep(args)
     if args.command == "chronicle":
         return _chronicle(args)
+    if args.command == "approval-request":
+        return _approval_request(args)
+    if args.command == "approvers":
+        return _approvers(args)
     if args.command == "tagteam":
         # Isolation is on unless --no-isolation says otherwise; --isolate-seats asks for it by name.
         args.isolation_asked = args.isolate_seats
@@ -711,6 +755,83 @@ def _main(argv: list[str] | None) -> int:
         except Exception as e:  # noqa: BLE001 - the CLI always prints valid JSON, never a traceback
             return _stop("ERROR", f"Warden failed with {type(e).__name__}. Nothing was approved.")
     return 2
+
+
+def _verification(args, operation: str, subject: str, scope: str, folder: Path) -> dict:
+    """How the approver of this grant was checked, as `grant` keywords.
+
+    With --approval: the signed request must hold for exactly this operation, subject, scope, reason, approver and
+    folder revision, or the grant is refused (Unauthorized). Without it: the terminal challenge, whose answer is
+    recorded as "terminal" but is not a signature, so the grant stays an unverified claim."""
+    request = getattr(args, "approval", None)
+    if request is None:
+        return {"verified_by": approval.confirm_on_terminal(args.authorize, operation, subject, args.reason)}
+    answer = signed_approval.check(Path(request), approver=args.authorize.strip(), operation=operation,
+                                   subject=subject, scope=scope, reason=args.reason,
+                                   revision=signed_approval.revision_of(folder))
+    if not answer.ok:
+        raise Unauthorized(f"the signed approval does not hold: {answer.why}. Nothing was approved.")
+    return {"verified_by": SIGNATURE, "approver_key": answer.key}
+
+
+def _approval_request(args) -> int:
+    """Write the text a person signs to approve one tagteam, keep or audit run."""
+    from .held import KEEP_OPERATION
+    path = Path(args.path)
+    if not path.is_dir():
+        return _stop("USAGE_ERROR", f"The folder {str(path)!r} does not exist or is not a directory.")
+    folder = path.resolve()
+    if args.kind == "keep" and not args.digest:
+        return _stop("USAGE_ERROR", "a keep approval needs --digest, the held digest it keeps")
+    operation, subject, scope = {
+        "tagteam": ("transform", str(folder), args.scope),
+        "keep": (KEEP_OPERATION, f"{folder}@{args.digest}", "held-result"),
+        "audit": ("audit", str(folder), "documentation"),
+    }[args.kind]
+    out = Path(args.out)
+    if out.exists() or out.with_name(out.name + ".sig").exists():
+        return _stop("USAGE_ERROR", f"{out} (or its .sig) already exists; name a new file")
+    try:
+        text = signed_approval.make_request(approver=args.authorize.strip(), operation=operation, subject=subject,
+                                            scope=scope, reason=args.reason,
+                                            revision=signed_approval.revision_of(folder), minutes=args.minutes)
+        out.write_text(text, encoding="utf-8")
+    except signed_approval.ApprovalError as e:
+        return _stop("USAGE_ERROR", str(e))
+    except OSError as e:
+        return _stop("ERROR", f"the request could not be written ({type(e).__name__})")
+    fields = signed_approval.parse_request(text)
+    _print_json({"decision": "WRITTEN", "request": str(out), "expires": fields["expires"],
+                 "sign": f"ssh-keygen -Y sign -n {signed_approval.NAMESPACE} -f YOUR_PRIVATE_KEY {out}",
+                 "then": f"warden {args.kind} ... --authorize {args.authorize.strip()} --approval {out}",
+                 "contract": CONTRACT})
+    return 0
+
+
+def _approvers(args) -> int:
+    """Show, start or change Warden's approver list."""
+    where = signed_approval.signers_path()
+    try:
+        if args.action == "init":
+            if args.file is None or not args.name:
+                return _stop("USAGE_ERROR", "init needs your public key file and --name")
+            signed_approval.init_list(args.name, Path(args.file).read_text(encoding="utf-8"), where)
+        elif args.action == "update":
+            if args.file is None or args.signature is None:
+                return _stop("USAGE_ERROR", "update needs the new list and --signature")
+            signed_approval.update_list(Path(args.file), Path(args.signature), where)
+    except signed_approval.ApprovalError as e:
+        return _stop("REFUSED", str(e))
+    except (OSError, UnicodeDecodeError) as e:
+        return _stop("ERROR", f"the approver list could not be read or written ({type(e).__name__})")
+    problem = signed_approval.list_problem(where)
+    names: list = []
+    if not problem:
+        names = [line.split()[0] for line in where.read_text(encoding="utf-8").splitlines()
+                 if line.strip() and not line.lstrip().startswith("#")]
+    _print_json({"decision": "SHOWN" if args.action == "show" else "WRITTEN", "list": str(where),
+                 "approvers": names, "problem": problem, "contract": CONTRACT})
+    return 0 if not problem else EXIT_CODES["REFUSED"]
 
 
 def _print_json(payload) -> None:
@@ -774,8 +895,7 @@ def _keep(args) -> int:
         return _stop("REFUSED", "a reason is required")
     try:
         auth = grant(args.authorize, KEEP_OPERATION, f"{path.resolve()}@{args.digest}", "held-result", args.reason,
-                     verified_by=approval.confirm_on_terminal(
-                         args.authorize, KEEP_OPERATION, f"{path.resolve()}@{args.digest}", args.reason))
+                     **_verification(args, KEEP_OPERATION, f"{path.resolve()}@{args.digest}", "held-result", path))
         outcome = keep_held(path, args.digest, auth)
     except (Unauthorized, HeldError) as e:
         return _stop("REFUSED", str(e))
@@ -861,8 +981,7 @@ def _tagteam(args) -> int:
             return _stop("REFUSED", "a reason is required")
         try:
             auth = grant(args.authorize, "transform", str(path.resolve()), args.scope, args.reason,
-                         verified_by=approval.confirm_on_terminal(
-                             args.authorize, "transform", str(path.resolve()), args.reason))
+                         **_verification(args, "transform", str(path.resolve()), args.scope, path))
         except Unauthorized as e:
             return _stop("REFUSED", str(e))
     warnings: list[str] = []
@@ -1300,7 +1419,7 @@ def _audit(args) -> int:
         return 2
     try:
         auth = grant(args.authorize, "audit", str(root), "documentation", args.reason,
-                     verified_by=approval.confirm_on_terminal(args.authorize, "audit", str(root), args.reason))
+                     **_verification(args, "audit", str(root), "documentation", root))
     except Unauthorized as e:
         print(f"warden: {e}", file=sys.stderr)
         return 2
