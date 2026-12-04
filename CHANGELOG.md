@@ -11,6 +11,24 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Only a signed approval makes a run `human_operator` (audit 2026-11, owner decision 2026-12-03).** The terminal
+  challenge could be answered by any process that owns a pseudo-terminal, so an agent could still approve its own
+  change. New `warden.signed_approval`: the approver signs the exact run (approver, operation, subject, scope,
+  reason, the folder's git commit, an expiry of at most 24 hours) with their own SSH key (`ssh-keygen -Y sign`,
+  namespace `warden-approval`); `tagteam`, `keep` and `audit` take `--approval FILE`, rebuild every field from the run,
+  and refuse (exit 5) a request that differs, has expired, was already used, or is not signed by that name's key on
+  the approver list. New commands `warden approval-request` (writes the request) and `warden approvers`
+  (`init` once; `update` only with a signature by a key already on the list; a hand-edited list no longer matches its
+  digest file and is not trusted). `Authorization` gains `approver_key` (the signing key's fingerprint), and the
+  production receipt gains `authority_provenance` (additive; `schema_version` unchanged), which names that key. **Behaviour change:** a terminal answer is still asked for when no `--approval` is
+  given and is recorded as `verified_by: "terminal"`, but `authority` is now `unverified_claim` for it, so such a run
+  ends `REQUIRES_HUMAN_REVIEW`, not `APPROVED`. Needs `ssh-keygen` (OpenSSH 8.2 or later) to check a signature. New
+  `tests/test_signed_approval.py` (22 cases, real keys). Tests edited for this change: in
+  `tests/test_approval_verification.py`, the terminal case now expects `unverified_claim` and
+  `REQUIRES_HUMAN_REVIEW`, and the APPROVED case uses a signature; `tests/test_horsemen_circuit.py` and
+  `tests/test_claim_row.py` use a new `signed_by_person` fixture (or `verified_by="signature"`) in place of
+  `confirmed_on_terminal`, which they used to stand for a verified person.
+
 - **`Authorization.permits` says where scope is enforced.** Docstring only: scope is checked per edit by
   `guard.scope_allows` and, on the horsemen path, by `ScopedGrant.permits` (history sweep DR-G9-012 reported that
   `permits` ignores scope; the check lives at the edit gate). No behaviour change; no test edited.
