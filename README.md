@@ -144,6 +144,27 @@ mypy
 
 Count the tests with `pytest --collect-only -q`; this README states no count, because a number written here goes stale. A test skips when something it exercises is absent: the live ASSAY registry (`ASSAY_ROOT`), the real Judge seat (`judge.seat`) and `cargo`. `WARDEN_FAIL_ON_SKIP=1` turns any skip into a failure, as CI does.
 
+## THE COMMANDS
+
+`warden --help` lists six commands (checked 2026-12-09, version 1.0.0):
+
+| Command | What it does |
+|---|---|
+| `warden tagteam PATH` | The main loop: observe, propose, apply, re-inspect until converged, then finish once. Writes the project only with a human grant. |
+| `warden keep PATH --digest D` | Applies one held `ACCEPT_UNVERIFIED` result, only with a human grant for that digest. |
+| `warden audit PATH` | Writes `WARDEN_AUDIT.md`: Ghost findings under durable IDs. |
+| `warden chronicle DIR` | Prints a chronicle folder's chain of runs, in order. |
+| `warden approval-request KIND PATH` | Writes the request a person signs to approve one run (`KIND` is `tagteam`, `keep` or `audit`). |
+| `warden approvers show\|init\|update` | Shows, starts or changes the list of keys that may sign approvals. |
+
+## SIGNED APPROVALS NEED OPENSSH
+
+A signed approval is made and checked with `ssh-keygen` (`-Y sign` by the approver, `-Y verify` by Warden), so the `openssh-client` package, or any OpenSSH that provides `ssh-keygen`, must be installed wherever approvals are signed or checked. Without it Warden stops with the error "ssh-keygen was not found" (`warden/signed_approval.py`), and the signed-approval tests in `tests/test_signed_approval.py` fail on a machine without it (seen 2026-12-09: 2 failures and 20 errors, all from the missing program). The steps to make the approver list and sign a request are in [docs/LIFECYCLE.md](docs/LIFECYCLE.md). A run with only `--authorize NAME` needs no OpenSSH, and its grant stays an `unverified_claim`.
+
+## EXIT CODE VERSUS REQUIRES_HUMAN_REVIEW
+
+These are two separate things. The exit code comes from the run's `decision` (table in [docs/EXIT_CODES.md](docs/EXIT_CODES.md)); only 0 means accepted. `REQUIRES_HUMAN_REVIEW` is a `final_verdict` in the production receipt that `--receipt FILE` writes, not a decision, and it has no exit code of its own. The receipt gives it when the run would otherwise be `APPROVED` but the grant is an `unverified_claim` (a typed name or a terminal answer) rather than a signed approval (`warden/horsemen/circuit.py`; `tests/test_approval_verification.py`). Writing the receipt never changes the run's decision or exit code (`warden/cli.py`, `_write_receipt`). So read the receipt, not only the exit code, to learn whether a person's signed approval stands behind a change.
+
 ## THE MAIN LIMITS
 
 The full list is in [docs/LIMITS.md](docs/LIMITS.md). The ones to know first:
