@@ -34,8 +34,8 @@ The circuit is five repositories: ghost_tools (observes), SWIZZLE and ASSAY (ins
 Version `1.0.0` (seat contract `"1"`, unchanged). The history of every release is in
 [CHANGELOG.md](CHANGELOG.md); the design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and the exit codes in
 [docs/EXIT_CODES.md](docs/EXIT_CODES.md). The repositories that pin Warden (Judge, and the released Drafter, Burnish and WATCHER_MCU) pin it by full commit SHA, not by
-tag; each one's `pyproject.toml` names the commit. Release tags exist up to `v0.12.0`, and one more, `v0.16.5` (created 2026-11-05 on commit `8f808d9`); the `0.13.x` releases are not
-tagged, and `0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: `v1.0.0` is created by the owner on the commit that merges the release pull request, so it does not exist until then. The older `v0.10.0` tag does not match its tree (it points at a tree whose `__version__` is `0.9.0`). The `v1.0.0` tag is on `0339c09`, which requires CNS v4.0.0; the pinned `26d8128` also reports `1.0.0` but requires CNS v4.1.0. The consumers pin that commit by SHA and the tag is left where it is (decided 2026-11-20). Tagging is
+tag; each one's `pyproject.toml` names the commit. Release tags exist up to `v0.12.0`, and one more, `v0.16.5` (created 2026-11-05 on commit `8f808d9`); `v0.8.0` and `v0.9.0` also exist, as does `v1.0.0` (see below; checked 2026-12-09); the `0.13.x` releases are not
+tagged, and `0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists. The older `v0.10.0` tag does not match its tree (it points at a tree whose `__version__` is `0.9.0`). The `v1.0.0` tag is on `0339c09`, which requires CNS v4.0.0; the pinned `26d8128` also reports `1.0.0` but requires CNS v4.1.0. The consumers pin that commit by SHA and the tag is left where it is (decided 2026-11-20). Tagging is
 the owner's decision.
 
 ## ROLE IN THE CIRCUIT
@@ -54,7 +54,7 @@ The table above matches the authoritative one in [STACK.md](STACK.md). The circu
 
 ## WHAT THE HUMAN GRANT IS, AND WHAT WARDEN DOES NOT GOVERN
 
-`--authorize NAME` is authorization supplied to Warden: a named person says "I approve this change". It is not authentication. Warden does not check that the name is really that person (any text works), so the boundary rests on who is allowed to run the command. Warden is not a complete sandbox, and what it confines depends on how it is run. By default (since 0.20.0) the Drafter, the Finisher and the Judge each run in their own program, and so does the target's own pytest suite, closed in by the operating system (Linux Landlock file rules and a seccomp filter): they can read the project and their own code, write only to a scratch folder (the suite may also write three cache folders inside the project), and use no network. On a machine that cannot give those limits the run is refused; it is not run open. With `--no-isolation` the target's tests and the seats run with the user's own access, and the claim seat and a Cargo suite are never confined.
+`--authorize NAME` is authorization supplied to Warden: a named person says "I approve this change". It is not authentication. Warden does not check that the name is really that person (any text works), so the boundary rests on who is allowed to run the command. The name alone is only an `unverified_claim` in the receipt: only a signed approval (`--approval FILE`, checked against Warden's list of approvers) makes the grant `human_operator`; in the horsemen circuit an unverified grant cannot carry a change to APPROVED, and the verdict becomes REQUIRES_HUMAN_REVIEW. Warden is not a complete sandbox, and what it confines depends on how it is run. By default (since 0.20.0) the Drafter, the Finisher and the Judge each run in their own program, and so does the target's own pytest suite, closed in by the operating system (Linux Landlock file rules and a seccomp filter): they can read the project and their own code, write only to a scratch folder (the suite may also write three cache folders inside the project), and use no network. On a machine that cannot give those limits the run is refused; it is not run open. With `--no-isolation` the target's tests and the seats run with the user's own access, and the claim seat and a Cargo suite are never confined.
 
 Warden does not:
 
@@ -86,14 +86,14 @@ CNS is the repository that holds the shared row shapes the circuit repositories 
 
 How the jobs are kept apart in this repository (the text above and `docs/LIMITS.md` hold the detail):
 
-- **Policy and authorization.** A named person, supplied as `--authorize NAME`. Warden does not authenticate it.
+- **Policy and authorization.** A named person, supplied as `--authorize NAME`. Warden does not authenticate the name; only a signed approval (`--approval FILE`) makes the grant `human_operator`, otherwise it is an `unverified_claim`.
 - **Evaluation.** Shared by two seats. Judge returns ACCEPT, REJECT or INSUFFICIENT from the run's evidence. Warden makes the run's decision itself ([STACK.md](STACK.md)): it refuses or stops a run on its own checks before any Judge is asked (a missing or refused grant, SWIZZLE proofs that do not hold, a suite that is not green), and it can lower a Judge's ACCEPT, to a hold when a check did not run or a claimed commit removes code, and to REJECT when Ghost scores under the ASSAY floor. The one thing Warden cannot do alone is say a plain ACCEPT: with no Judge seated a run ends `ACCEPT_UNVERIFIED` at best.
 - **Enforcement.** Warden is the only seat that writes. It applies a change, measures the target's tests before and after, requires a rescan, and puts the tree back if a check fails. Its writes are gated by the human grant.
 - **Evidence generation.** Warden's JSON run record, and an optional receipt. Verification of that evidence is the reader's job: the chronicle file is unsigned.
 - **Fail behavior.** Missing Ghost is treated as unknown, never clean. A SWIZZLE attack that did not run holds the run as `ACCEPT_UNVERIFIED`. Only exit code 0 means accepted. Declined Ghost checks are listed in the record, so a plain ACCEPT is not a claim that every check ran.
 - **Bypass conditions.** Anyone who can run the command can supply any name. `--reuse-chronicle-suite` trusts an editable file. The target's own tests run with the user's access when `--no-isolation` is given (a Cargo suite and the claim seat always do). A forged hub passed with `--cns` is accepted. All of these are in `docs/LIMITS.md`.
 
-Checked 2026-11-17 at commit `26d8128` (EXECUTED, Python 3.13 on Linux with Landlock). The whole suite, run the way CI's `pytest` job runs it (`ASSAY_ROOT` set, the pinned Judge installed, `WARDEN_FAIL_ON_SKIP=1`), passed with nothing skipped; it took about twelve minutes on a two-core machine. `ruff check .` and `mypy` reported nothing. `tools/circuit_smoke.py --real-judge`, against live checkouts of ghost_tools, SWIZZLE and ASSAY at the commits the `circuit` CI job pins, passed: the real Judge returned ACCEPT for a one-line README change, and an edit to a test file ended held as `ACCEPT_UNVERIFIED` with the tree put back. A direct probe of the suite confinement: a test that wrote a file outside the project and a test that opened a network socket both failed when confined, and both passed with confinement off. Not run: CI, Python 3.11 and 3.12, a Cargo target.
+Checked 2026-11-17 at commit `26d8128` (EXECUTED, Python 3.13 on Linux with Landlock). The whole suite, run the way CI's `pytest` job runs it (`ASSAY_ROOT` set, the pinned Judge installed, `WARDEN_FAIL_ON_SKIP=1`), passed with nothing skipped; it took about twelve minutes on a two-core machine. That is an older run. On 2026-12-09 at commit `2ba9296` (Python 3.13, `ssh-keygen` not installed, no Judge seat and no ASSAY checkout) `pytest` collected 1399 tests: 1361 passed, 16 skipped, 2 failed and 20 errors, and every failure and error came from the missing `ssh-keygen` that the signed-approval tests call; it took about thirteen minutes. That run is not the CI configuration, so it does not show the suite passing at this commit. `ruff check .` and `mypy` reported nothing. `tools/circuit_smoke.py --real-judge`, against live checkouts of ghost_tools, SWIZZLE and ASSAY at the commits the `circuit` CI job pins, passed: the real Judge returned ACCEPT for a one-line README change, and an edit to a test file ended held as `ACCEPT_UNVERIFIED` with the tree put back. A direct probe of the suite confinement: a test that wrote a file outside the project and a test that opened a network socket both failed when confined, and both passed with confinement off. Not run: CI, Python 3.11 and 3.12, a Cargo target.
 
 ## LICENSE
 
@@ -143,6 +143,27 @@ mypy
 ```
 
 Count the tests with `pytest --collect-only -q`; this README states no count, because a number written here goes stale. A test skips when something it exercises is absent: the live ASSAY registry (`ASSAY_ROOT`), the real Judge seat (`judge.seat`) and `cargo`. `WARDEN_FAIL_ON_SKIP=1` turns any skip into a failure, as CI does.
+
+## THE COMMANDS
+
+`warden --help` lists six commands (checked 2026-12-09, version 1.0.0):
+
+| Command | What it does |
+|---|---|
+| `warden tagteam PATH` | The main loop: observe, propose, apply, re-inspect until converged, then finish once. Writes the project only with a human grant. |
+| `warden keep PATH --digest D` | Applies one held `ACCEPT_UNVERIFIED` result, only with a human grant for that digest. |
+| `warden audit PATH` | Writes `WARDEN_AUDIT.md`: Ghost findings under durable IDs. |
+| `warden chronicle DIR` | Prints a chronicle folder's chain of runs, in order. |
+| `warden approval-request KIND PATH` | Writes the request a person signs to approve one run (`KIND` is `tagteam`, `keep` or `audit`). |
+| `warden approvers show\|init\|update` | Shows, starts or changes the list of keys that may sign approvals. |
+
+## SIGNED APPROVALS NEED OPENSSH
+
+A signed approval is made and checked with `ssh-keygen` (`-Y sign` by the approver, `-Y verify` by Warden), so the `openssh-client` package, or any OpenSSH that provides `ssh-keygen`, must be installed wherever approvals are signed or checked. Without it Warden stops with the error "ssh-keygen was not found" (`warden/signed_approval.py`), and the signed-approval tests in `tests/test_signed_approval.py` fail on a machine without it (seen 2026-12-09: 2 failures and 20 errors, all from the missing program). The steps to make the approver list and sign a request are in [docs/LIFECYCLE.md](docs/LIFECYCLE.md). A run with only `--authorize NAME` needs no OpenSSH, and its grant stays an `unverified_claim`.
+
+## EXIT CODE VERSUS REQUIRES_HUMAN_REVIEW
+
+These are two separate things. The exit code comes from the run's `decision` (table in [docs/EXIT_CODES.md](docs/EXIT_CODES.md)); only 0 means accepted. `REQUIRES_HUMAN_REVIEW` is a `final_verdict` in the production receipt that `--receipt FILE` writes, not a decision, and it has no exit code of its own. The receipt gives it when the run would otherwise be `APPROVED` but the grant is an `unverified_claim` (a typed name or a terminal answer) rather than a signed approval (`warden/horsemen/circuit.py`; `tests/test_approval_verification.py`). Writing the receipt never changes the run's decision or exit code (`warden/cli.py`, `_write_receipt`). So read the receipt, not only the exit code, to learn whether a person's signed approval stands behind a change.
 
 ## THE MAIN LIMITS
 
