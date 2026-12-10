@@ -69,6 +69,7 @@ select = ["E", "F", "W", "B"]
 "tests/test_isolated_seat.py" = ["F811"]
 "tests/test_isolation_default.py" = ["F811"]
 "tests/test_stability.py" = ["F811"]
+"tests/test_record_mac_cli.py" = ["F811"]
 
 [tool.mypy]
 python_version = "3.11"
