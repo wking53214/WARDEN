@@ -10,7 +10,7 @@ Four things are public: the command line, the exit codes, the run record and the
 
 Warden has four commands: `tagteam`, `keep`, `chronicle` and `audit`. Each option below keeps its name and its meaning.
 
-- `tagteam`: `--verbose`, `--ghost-root`, `--drafter`, `--claim-commit`, `--claim-repo`, `--claim-diff`, `--claim-subject`, `--claim-author`, `--claim-test`, `--judge`, `--finisher`, `--isolate-seats`, `--no-isolation`, `--max-cycles`, `--ghost-timeout`, `--suite-timeout`, `--suite-runner`, `--suite-always`, `--seat-timeout`, `--swizzle-root`, `--assay-root`, `--allow-uncommitted-instruments`, `--assay-floor`, `--from-ghost`, `--stack`, `--join`, `--ghost-external`, `--stack-manifest`, `--cns`, `--authorize`, `--reason`, `--approval`, `--scope`, `--receipt`, `--chronicle`, `--reuse-chronicle-suite`
+- `tagteam`: `--verbose`, `--ghost-root`, `--drafter`, `--claim-commit`, `--claim-repo`, `--claim-diff`, `--claim-subject`, `--claim-author`, `--claim-test`, `--judge`, `--finisher`, `--isolate-seats`, `--no-isolation`, `--max-cycles`, `--ghost-timeout`, `--suite-timeout`, `--suite-runner`, `--suite-always`, `--seat-timeout`, `--swizzle-root`, `--assay-root`, `--allow-uncommitted-instruments`, `--assay-floor`, `--from-ghost`, `--stack`, `--join`, `--ghost-external`, `--stack-manifest`, `--cns`, `--authorize`, `--reason`, `--approval`, `--scope`, `--receipt`, `--chronicle`, `--reuse-chronicle-suite`, `--record-key-file`, `--record-key-env`
 - `keep`: `--verbose`, `--digest`, `--authorize`, `--reason`, `--approval`, `--chronicle`
 - `chronicle`: `--verbose`, `--origin`
 - `audit`: `--verbose`, `--ghost-root`, `--from-ghost`, `--authorize`, `--reason`, `--approval`
@@ -34,6 +34,8 @@ Every run prints one JSON document, and its `schema` field says `cns.run/1`. The
 `schema`, `decision`, `converged`, `cycles`, `finished`, `put_back`, `held_digest`, `reason`, `notes`, `observed`, `reobserved`, `contract`, `released_seats`, `versions`, `swizzle_sound`, `allow_uncommitted_instruments`, `unmeasured`, `ghost_scan`, `ghost_baseline`, `drafter_skipped`, `informational`, `verdict`, `claim`, `evidence`, `suite_passes`, `chronicle`
 
 Not promised: the wording of `reason` and `notes`, the order of fields, and the order of notes. A field may gain new entries inside it; it does not lose the ones it has. `versions.target.path` names the folder that was governed (a record from an older Warden lacks it).
+
+Added in 1.x: an optional top-level text field, `record_mac`, present only when `tagteam` was given a key (`--record-key-file` or `--record-key-env`). It is `hmac-sha256:` and 64 hex digits, the HMAC-SHA256 of the rest of the record as sorted compact ASCII JSON. A run without a key prints exactly the fields above and no more.
 
 The record's shape is partly defined by the shared CNS package, which Warden pins. A CNS change that breaks the record is treated as a 2.0.0 change here.
 

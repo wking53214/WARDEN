@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import CONTRACT, __version__
 from .authorization import SIGNATURE, Unauthorized, grant
-from . import approval, signed_approval
+from . import approval, record_mac, signed_approval
 from . import audit as audit_file, gitstate, held, isolation, runstate, seatproc, textio, versions
 from . import chronicle
 from . import claim as claimseat
@@ -668,6 +668,15 @@ def _main(argv: list[str] | None) -> int:
                           "Off by default. The chronicle is an unsigned file: whoever can edit it can make this skip "
                           "a suite run, so use it only where that person is trusted")
 
+    p_t.add_argument("--record-key-file", type=Path, default=None, metavar="FILE",
+                     help="sign the run record: read a key from FILE and add a `record_mac` field (HMAC-SHA256 of "
+                          "the rest of the record) that a reader holding the same key can check, for example "
+                          "the Watcher's verify option. The key is never printed or recorded. Without a key (this "
+                          "option or --record-key-env) the record has no MAC and is exactly what it always was")
+    p_t.add_argument("--record-key-env", default=None, metavar="NAME",
+                     help="like --record-key-file, with the key in the environment variable NAME. The key itself is "
+                          "never taken from the command line. Give one of the two, not both")
+
     p_k = sub.add_parser("keep", parents=[common],
                          help="apply one held unverified result, only with a human grant for its digest")
     p_k.add_argument("path", type=Path)
@@ -957,6 +966,11 @@ def _tagteam(args) -> int:
             return _stop("USAGE_ERROR", f"--receipt {str(args.receipt)!r} is {kind}, not a regular file, and Warden "
                                         "replaces the receipt file whole, so it would swap that for a plain file. "
                                         "Name a regular file or a path that does not exist yet. Nothing was run.")
+    if args.record_key_file is not None or args.record_key_env is not None:
+        try:
+            args.record_mac_key = record_mac.read_key(args.record_key_file, args.record_key_env)  # used by _run_team
+        except record_mac.RecordKeyError as e:
+            return _stop("USAGE_ERROR", f"The record key was not usable: {e}. Nothing was run.")
     problem = _reuse_problem(args)
     if problem:
         return _stop("USAGE_ERROR", f"usage error: {problem}. Nothing was run.")
@@ -1205,6 +1219,8 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                          for p in result.suite_passes],
         "chronicle": chronicled,
     }
+    if getattr(args, "record_mac_key", None) is not None:
+        record_mac.attach(payload, args.record_mac_key)
     _print_json(payload)
     if result.held_digest:
         try:

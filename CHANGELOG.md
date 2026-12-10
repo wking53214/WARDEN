@@ -11,6 +11,7 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Opt-in authentication of the run record (`--record-key-file`, `--record-key-env` on `tagteam`).** Given a key from a file or an environment variable (never from command-line text, never printed or recorded, no default), `tagteam` adds one top-level field, `record_mac`: `hmac-sha256:` and the full 64 hex digits of the HMAC-SHA256 of the rest of the record as sorted compact ASCII JSON (new `warden/record_mac.py`). A reader with the same key, such as `watcher narrate --verify`, can then tell a changed or forged record from the one Warden wrote. Additive: without a key the record bytes, hashes, exit codes and every existing test expectation are unchanged. An unusable key (missing, empty, unreadable, or both options given) stops the run before anything runs, exit 2. Early-stop records carry no MAC. New `tests/test_record_mac.py` and `tests/test_record_mac_cli.py`; no existing test was edited.
 - **Only a signed approval makes a run `human_operator` (audit 2026-11, owner decision 2026-12-03).** The terminal
   challenge could be answered by any process that owns a pseudo-terminal, so an agent could still approve its own
   change. New `warden.signed_approval`: the approver signs the exact run (approver, operation, subject, scope,
