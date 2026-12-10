@@ -76,6 +76,7 @@ The table below is generated from each module's own docstring by `tools/gen_docs
 | `warden.isolation` | Run Warden's instruments (SWIZZLE, Ghost Tools, ASSAY grading) away from the target. |
 | `warden.log` | Logging for Warden: the standard library's `logging`, written to stderr only. |
 | `warden.models` | Transformation and defect representations. |
+| `warden.record_mac` | An optional MAC on the run record, so a reader that holds the key can tell a record Warden wrote from a forged one. |
 | `warden.roles` | The two seats Warden seats other repositories in. |
 | `warden.runstate` | Things a run must keep outside the target and outside the temp directory: a lock and a journal. |
 | `warden.sandbox` | Operating-system limits for a seat that runs in its own process (Linux only). |
