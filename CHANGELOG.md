@@ -5,11 +5,20 @@ and the version in `warden/__init__.py` (read by `pyproject.toml`) is the single
 The seat contract (`warden.CONTRACT`) is `"1"` throughout and has not changed.
 
 Release tags exist up to `v0.12.0` (an annotated tag that peels to `72e5745`), and one more, `v0.16.5` (created 2026-11-05 on commit `8f808d9`); `v0.8.0` and `v0.9.0` also exist, and so does `v1.0.0` (on `0339c09`, checked 2026-12-09); the `0.13.x` releases are not tagged, and
-`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists. The
+`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists; `v1.1.0` is created by the owner on the commit that merges the 1.1.0 release pull request, so it does not exist until then. The
 older `v0.10.0` tag does not match its tree: it points at a tree whose `__version__` is `0.9.0`. Tagging is the owner's
 decision, and the repositories that pin Warden (Judge, and the released Drafter, Burnish and WATCHER_MCU) pin it by full commit SHA, not by tag.
 
 ## [Unreleased]
+
+## [1.1.0] - 2026-12-11
+
+`CONTRACT` is still `"1"`. Tagged `v1.1.0` by the owner on the merge commit of this release (see the tag sentence above).
+The release that can authenticate its run record: the opt-in record MAC from PR #98 (`--record-key-file` and
+`--record-key-env` on `tagteam`, the first entry below). It also carries signed approvals, the horsemen workflow
+changes and the pin moves made since 1.0.0, each listed below. The release step itself changes no code: the version,
+this entry, the tag sentence, and `tests/test_docs.py`, which allows 1.1 in its tag-sentence guard (the only test
+edited, and only to say so).
 
 - **Opt-in authentication of the run record (`--record-key-file`, `--record-key-env` on `tagteam`).** Given a key from a file or an environment variable (never from command-line text, never printed or recorded, no default), `tagteam` adds one top-level field, `record_mac`: `hmac-sha256:` and the full 64 hex digits of the HMAC-SHA256 of the rest of the record as sorted compact ASCII JSON (new `warden/record_mac.py`). A reader with the same key, such as `watcher narrate --verify`, can then tell a changed or forged record from the one Warden wrote. Additive: without a key the record bytes, hashes, exit codes and every existing test expectation are unchanged. An unusable key (missing, empty, unreadable, or both options given) stops the run before anything runs, exit 2. Early-stop records carry no MAC. New `tests/test_record_mac.py` and `tests/test_record_mac_cli.py`; no existing test was edited.
 - **Only a signed approval makes a run `human_operator` (audit 2026-11, owner decision 2026-12-03).** The terminal
