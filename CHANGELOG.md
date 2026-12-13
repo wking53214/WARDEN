@@ -11,6 +11,15 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+### Fixed
+
+- **Test ids no longer change between confined suite runs (P4-03).** A confined suite run gets a new random scratch
+  folder as `TMPDIR` each time, so a test parametrised by the temp folder carried that folder in its id and was named
+  differently on every run. The Judge pairs tests by id, so it read the old id as gone and could REJECT a harmless
+  change. The scratch folder is now written as `<scratch>` in the test ids, the failed ids and the skip messages that
+  `warden.suite` reports for a confined run. Counts, outcomes and the Judge's rules are unchanged. Unconfined runs
+  are unchanged. Test: `tests/test_confined_suite_ids.py`.
+
 ## [1.1.0] - 2026-12-11
 
 `CONTRACT` is still `"1"`. Tagged `v1.1.0` by the owner on the merge commit of this release (see the tag sentence above).

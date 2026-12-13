@@ -47,3 +47,25 @@ def test_two_confined_runs_give_equal_test_ids(tmp_path):
     assert second.ran and second.green and second.passed == 2, second.describe()
     assert first.test_outcomes is not None and len(first.test_outcomes) == 2
     assert first.test_outcomes == second.test_outcomes
+
+
+@needs_limits
+def test_the_scratch_folder_is_named_in_the_id_not_spelled_out(tmp_path):
+    run = run_suite(_target(tmp_path), sys.executable, 120, "pytest", confine=True)
+    names = [name for name, _ in run.test_outcomes]
+    assert "tests/test_tmp.py::test_scratch_is_writable[<scratch>]" in names, names
+    assert not any("warden-suite-scratch" in name for name in names)
+    assert "tests/test_tmp.py::test_plain" in names
+
+
+def test_the_scratch_folder_is_stripped_from_failed_ids_and_skip_messages():
+    from warden.suite import _without_scratch
+    report = {"failed_ids": ["t.py::t[/tmp/s-1]"], "test_outcomes": (("t.py::t[/tmp/s-1]", "failed"),),
+              "skip_reasons": (("t.py::u[/tmp/s-1]", "no /tmp/s-1/x"),), "passed": 0}
+    out = _without_scratch(report, "/tmp/s-1")
+    assert out["failed_ids"] == ["t.py::t[<scratch>]"]
+    assert out["test_outcomes"] == (("t.py::t[<scratch>]", "failed"),)
+    assert out["skip_reasons"] == (("t.py::u[<scratch>]", "no <scratch>/x"),)
+    assert out["passed"] == 0
+    none = _without_scratch({"failed_ids": [], "test_outcomes": None, "skip_reasons": None}, "/tmp/s-1")
+    assert none["test_outcomes"] is None and none["skip_reasons"] is None
