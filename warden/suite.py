@@ -534,6 +534,8 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
                     folder.rmdir()
         code = proc.returncode
         report = _read_report(report_path, nonce)
+        if report is not None and scratch:
+            report = _without_scratch(report, scratch)
     if code == _NO_TESTS:
         return SuiteRun(ran=False, reason="pytest collected no tests", exit_code=code)
     if report is None:
@@ -554,6 +556,33 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
                           skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
                           exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
                           test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"])
+
+
+#: What stands in a test id for the scratch folder of a confined run.
+SCRATCH_PLACEHOLDER = "<scratch>"
+
+
+def _without_scratch(report: dict, scratch: str) -> dict:
+    """The report with the confined run's scratch folder named `<scratch>` in every test id.
+
+    A confined run gets a new random TMPDIR each time, so a test parametrised by the temp folder would be named
+    differently on every run and the Judge, which pairs tests by id, would read the old id as gone. Only the ids
+    (and the skip messages beside them) are rewritten; the counts and outcomes are untouched.
+    """
+    places = sorted({scratch, os.path.realpath(scratch)}, key=len, reverse=True)
+
+    def strip(text: str) -> str:
+        for place in places:
+            text = text.replace(place, SCRATCH_PLACEHOLDER)
+        return text
+
+    out = dict(report)
+    out["failed_ids"] = [strip(i) for i in report["failed_ids"]]
+    if report["test_outcomes"] is not None:
+        out["test_outcomes"] = tuple((strip(name), outcome) for name, outcome in report["test_outcomes"])
+    if report["skip_reasons"] is not None:
+        out["skip_reasons"] = tuple((strip(name), strip(why)) for name, why in report["skip_reasons"])
+    return out
 
 
 def _refused_write(stdout: str, stderr: str) -> bool:
