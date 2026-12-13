@@ -45,6 +45,8 @@ SWIZZLE   attacks the governor; every scenario must be held
 JUDGE     ACCEPT (stands) · REJECT (whole tree put back) · INSUFFICIENT (reported as a hold)
 ```
 
+Known limit of the claim seat: the claim test (`--claim-test`) is the claimant's own, and a weak one lets a wrong patch through (6 of 8 wrong patches were accepted in a blind run on 8 sealed cases; see [docs/LIMITS.md](docs/LIMITS.md)).
+
 Each seat declares `requires_contract = "1"` and reads and returns the shared rows defined in
 CNS. Warden imports those rows from CNS (a required dependency, pinned at `v4.4.0`) and makes the decisions with them itself; CNS supplies shapes and decides nothing. Warden tells a Drafter, when one is seated, the grant's scope
 (`documentation` or `code`) before it asks it.

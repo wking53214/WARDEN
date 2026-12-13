@@ -102,6 +102,7 @@ ACCEPT / FINISH_REJECTED
 - **One intentional change.** Ambiguous replacements refuse.
 - **Identity.** Ghost's hash is the machine identity. C1/H1/M1/L1 are labels.
 - **Self-certification is a bug.** Warden cannot grant actor `warden` / `self` / `unknown`, nor any seat or tool name (Drafter, Burnish, Ghost, SWIZZLE, ASSAY, Judge), however it is spelled: case, spaces, zero-width characters and look-alike letters are folded away before the check.
+- **A claim test is evidence of intent, not of correctness.** The claim test (`--claim-test`) is the claimant's own: the Judge asks that it failed before and passes after, and nothing in Warden or the Judge checks that it tests what matters, so a weak test lets a wrong patch through (6 of 8 wrong patches in a blind run on 8 sealed cases; see [LIMITS.md](LIMITS.md)).
 - **One-way dependency.** Drafter and Burnish import Warden's data shapes. Warden imports neither.
 
 ## IMPORTANT BOUNDARIES
