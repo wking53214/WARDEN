@@ -43,6 +43,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional, Sequence
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 from cns.suite import SuiteRun  # the shared row: cns 2.0.0
 
 from . import sandbox
@@ -326,6 +328,13 @@ CACHE_DIRS = (".pytest_cache", ".ruff_cache", ".mypy_cache")
 _REFUSED_WRITE_HINT = ("the suite's output shows a refused write; a confined suite may write only to a scratch "
                        "folder (TMPDIR) and " + ", ".join(CACHE_DIRS) + " inside the target")
 
+#: What a confined suite is told when the refusal in its output is a read of a package installed in editable mode
+#: from a folder outside the target (P4-18): a read that was denied, not a refused write.
+_EDITABLE_READ_HINT = ("the suite's output shows a refused read, not a refused write: the confined suite could not "
+                       "read {source}, the source of a package installed in editable mode (pip install -e) from "
+                       "outside the target, and a confined suite may not read it; install that package normally "
+                       "(not editable) or run with --no-isolation")
+
 _BOOT = "import sys; sys.path.insert(0, {root!r}); from warden import sandbox; sandbox.exec_main()"
 
 
@@ -551,7 +560,8 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
         reason = "the exit status says the run passed but the report lists failures"
     red = bool(report["failed"] or report["errors"])
     if confine and not reason and code != 0 and red and _refused_write(stdout, stderr):
-        reason = _REFUSED_WRITE_HINT
+        source = _refused_editable_read(stdout, stderr, python, env, Path(target))
+        reason = _EDITABLE_READ_HINT.format(source=source) if source else _REFUSED_WRITE_HINT
     return PytestSuiteRun(ran=True, passed=report["passed"], failed=report["failed"], errors=report["errors"],
                           skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
                           exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
@@ -590,6 +600,40 @@ def _refused_write(stdout: str, stderr: str) -> bool:
     text = stdout + "\n" + stderr
     return any(sign in text for sign in ("PermissionError", "Permission denied", "Read-only file system",
                                          "Operation not permitted"))
+
+
+def _editable_sources(python: str, env: dict) -> list[str]:
+    """The source folders of the packages installed in editable mode into the suite's interpreter: the `url` of each
+    `direct_url.json` that says `editable`, in the site folders below the places `_python_reads` names."""
+    found: list[str] = []
+    for base in _python_reads(python, env):
+        for pattern in ("lib/python*/site-packages/*.dist-info/direct_url.json",
+                        "python*/site-packages/*.dist-info/direct_url.json", "*.dist-info/direct_url.json"):
+            for path in Path(base).glob(pattern):
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                info = data.get("dir_info") if isinstance(data, dict) else None
+                url = str(data.get("url", "")) if isinstance(info, dict) and info.get("editable") is True else ""
+                if url.startswith("file://"):
+                    found.append(url2pathname(urlsplit(url).path))
+    return found
+
+
+def _refused_editable_read(stdout: str, stderr: str, python: str, env: dict, target: Path) -> Optional[str]:
+    """The editable source folder outside the target that a red confined suite's output names in a refusal, or None.
+    Only the words of the reason depend on this; whether the suite is red does not."""
+    text = stdout + "\n" + stderr
+    if "Permission denied" not in text and "PermissionError" not in text:
+        return None
+    for source in _editable_sources(python, env):
+        for form in dict.fromkeys((source, os.path.realpath(source))):
+            if Path(form).is_relative_to(target.resolve()) or Path(form).is_relative_to(target):
+                break
+            if f"'{form}{os.sep}" in text or f"'{form}'" in text:
+                return form
+    return None
 
 
 @dataclass(frozen=True)

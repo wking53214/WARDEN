@@ -15,7 +15,7 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 `CONTRACT` is still `"1"`. Tagged `v1.2.0` by the owner on the merge commit of this release (see the tag sentence above).
 The release whose signed run record covers the receipt's approver fingerprint and final verdict (D5, option D, step 1).
-It also carries the P4-03 test-id fix listed below. No consumer reads the new fields, so nothing needs to repin for it.
+It also carries the P4-18 reason fix and the P4-03 test-id fix listed below. No consumer reads the new fields, so nothing needs to repin for it.
 
 ### Added
 
@@ -32,6 +32,12 @@ It also carries the P4-03 test-id fix listed below. No consumer reads the new fi
 
 ### Fixed
 
+- **A confined suite that cannot read an editable install is told so (P4-18).** When a confined suite went red
+  because it could not read a package installed in editable mode (`pip install -e`) from a folder outside the target,
+  the reason said "the suite's output shows a refused write". It now says it was a refused read, not a refused write,
+  and names the source folder, found from the install's `direct_url.json` and matched in the refusal the output shows.
+  Whether the suite is red, and every other reason, is unchanged. New `tests/test_editable_read_reason.py`; no existing
+  test was edited.
 - **Test ids no longer change between confined suite runs (P4-03).** A confined suite run gets a new random scratch
   folder as `TMPDIR` each time, so a test parametrised by the temp folder carried that folder in its id and was named
   differently on every run. The Judge pairs tests by id, so it read the old id as gone and could REJECT a harmless

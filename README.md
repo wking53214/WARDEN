@@ -174,7 +174,7 @@ The full list is in [docs/LIMITS.md](docs/LIMITS.md). The ones to know first:
 - A change that passes every check can still be wrong: the mutation check is declined by design.
 - A weak claim test lets a wrong patch through. The claim test (`--claim-test`) is the claimant's own test, and neither Warden nor the Judge checks that it tests what matters. In a blind, pre-registered run on 8 sealed cases, a weak (gamed) claim test let 6 of 8 wrong patches be accepted; with an honest claim test no bad change was approved. That is 8 cases, one run each, a pass of pre-set criteria and not a rate. See `docs/LIMITS.md`.
 - The receipt (`--receipt FILE`) is not covered by `record_mac`, even when a record key is given. Its approver fingerprint and final verdict are also in the record's claim row (1.2.0), which is covered. See `docs/LIMITS.md`.
-- A confined suite cannot import a package installed in editable mode from a folder outside its own project. It goes red with a `PermissionError`, and Warden's reason text wrongly calls that "a refused write". See `docs/LIMITS.md`.
+- A confined suite cannot import a package installed in editable mode from a folder outside its own project. It goes red with a `PermissionError`; since 1.2.0 Warden's reason calls that a refused read of the editable source and names the folder (it used to say "a refused write"). See `docs/LIMITS.md`.
 - A plain `ACCEPT` does not mean every Ghost check ran. Declined checks are listed in the run record.
 - The loop has been run on scratch projects and on the circuit's own repositories, not on a third-party project ([docs/REGISTRY.json](docs/REGISTRY.json)).
 - One human maintainer, with a large share of commits written by an AI assistant, and no independent review recorded.
