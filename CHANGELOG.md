@@ -5,11 +5,30 @@ and the version in `warden/__init__.py` (read by `pyproject.toml`) is the single
 The seat contract (`warden.CONTRACT`) is `"1"` throughout and has not changed.
 
 Release tags exist up to `v0.12.0` (an annotated tag that peels to `72e5745`), and one more, `v0.16.5` (created 2026-11-05 on commit `8f808d9`); `v0.8.0` and `v0.9.0` also exist, and so does `v1.0.0` (on `0339c09`, checked 2026-12-09); the `0.13.x` releases are not tagged, and
-`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists; `v1.1.0` is created by the owner on the commit that merges the 1.1.0 release pull request, so it does not exist until then. The
+`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists, as does `v1.1.0` (on `2a0de6d`, checked 2026-12-21); `v1.2.0` is created by the owner on the commit that merges the 1.2.0 release pull request, so it does not exist until then. The
 older `v0.10.0` tag does not match its tree: it points at a tree whose `__version__` is `0.9.0`. Tagging is the owner's
 decision, and the repositories that pin Warden (Judge, and the released Drafter, Burnish and WATCHER_MCU) pin it by full commit SHA, not by tag.
 
 ## [Unreleased]
+
+## [1.2.0] - 2026-12-21
+
+`CONTRACT` is still `"1"`. Tagged `v1.2.0` by the owner on the merge commit of this release (see the tag sentence above).
+The release whose signed run record covers the receipt's approver fingerprint and final verdict (D5, option D, step 1).
+It also carries the P4-03 test-id fix listed below. No consumer reads the new fields, so nothing needs to repin for it.
+
+### Added
+
+- **The claim row carries `authority_provenance` and `final_verdict` (D5).** The receipt names who approved (with the
+  approver's key fingerprint when the approval was signed) and the final verdict, but the receipt has no MAC. The run
+  record's claim row now has both, `authority_provenance` after `authorization_id` and `final_verdict` after `decision`,
+  worked out by new helpers in `warden/approval.py` (`provenance`, `final_verdict`) that the receipt now uses too, so
+  the two can not drift apart. Both are null when the run had no granted authorization, as such a run has no receipt.
+  A record signed with a record key therefore covers the approver fingerprint and the final verdict, and
+  `watcher narrate --verify` checks them with no change on its side. The receipt itself is still unsigned. Evidence
+  signed through SIGNET (the Judge's release must-have 2) is a separate, later project. Additive: the existing keys
+  and their order are unchanged, and `cns.run` takes `claim` as a free mapping. New `tests/test_record_receipt_facts.py`;
+  the release step edits `tests/test_docs.py` only to allow 1.2 in its tag-sentence guard.
 
 ### Fixed
 
