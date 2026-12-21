@@ -11,6 +11,10 @@ suite results, Ghost's findings before and after, the Judge's sentences, the dec
 and the digest of the held tree. Nothing in it is invented after the fact. The key set is fixed and
 shared with the hub (`cns.run.RunRecord.claim` from CNS 2.1.0): `KEYS`. `removals` (0.16.0) lists what a claim-seat
 commit deleted or shrank, each with its path, kind, lines before and after and whether the path is protected.
+`authority_provenance` (who approved, with the approver's key fingerprint when the approval was signed) and
+`final_verdict` (1.2.0) are the receipt's two facts that were not in the record before, worked out by the same helpers
+in `warden.approval` that the receipt uses, so a record checked with its `record_mac` covers them. Both are null
+when the run had no granted authorization, because such a run has no receipt either.
 
 An ordinary Drafter run gets a row too, with `claimed_commit` null and `files` from the Transformation
 that was applied, so every record names its files by digest.
@@ -27,15 +31,16 @@ from pathlib import Path
 from typing import Any, Mapping, Optional
 from urllib.parse import urlsplit, urlunsplit
 
-from . import gitstate, versions
+from . import approval, gitstate, versions
 from .guard import hooks_dirs, is_protected, real_rel
 
 #: The row's keys, in order. Fixed: a reader joins on these names.
 KEYS = ("origin", "base_commit", "base_tree_digest", "claimed_commit", "claimed_tree_digest", "claimed_subject",
         "claimed_author", "claimed_date", "diff_sha256", "diff_bytes", "files", "actor", "authority",
-        "authorization_id", "scope", "transformation_id", "suite_before", "suite_after", "ghost_before_count",
-        "ghost_after_count", "new_findings", "closed_findings", "rules_fired", "judge", "decision", "held_digest",
-        "held_tree_digest", "participants", "finisher_edits", "removals", "target_tree_digest", "base_matches_parent")
+        "authorization_id", "authority_provenance", "scope", "transformation_id", "suite_before", "suite_after",
+        "ghost_before_count", "ghost_after_count", "new_findings", "closed_findings", "rules_fired", "judge",
+        "decision", "final_verdict", "held_digest", "held_tree_digest", "participants", "finisher_edits", "removals",
+        "target_tree_digest", "base_matches_parent")
 
 #: The authority a `warden tagteam --authorize` grant carries (the same word the horsemen receipt uses).
 HUMAN_AUTHORITY = "human_operator"
@@ -255,6 +260,7 @@ def claim_row(result: Any, authorization: Any, versions_report: Optional[Mapping
     if evidence is not None and evidence.suite_after is not None:
         suite_after = evidence.suite_after
     new, closed = _findings(result)
+    granted = authorization is not None and bool(getattr(authorization, "granted", False))
     row = {
         "origin": origin_of(target),
         "base_commit": versions.git_commit(target),
@@ -270,6 +276,7 @@ def claim_row(result: Any, authorization: Any, versions_report: Optional[Mapping
         "actor": None if authorization is None else authorization.actor,
         "authority": None if authorization is None else authorization.authority,
         "authorization_id": _authorization_id(authorization),
+        "authority_provenance": approval.provenance(authorization) if granted else None,
         "scope": None if authorization is None else authorization.scope,
         "transformation_id": _transformation_id(proposal),
         "suite_before": _suite(result.suite_before, getattr(result, "suite_passes", ())),
@@ -281,6 +288,7 @@ def claim_row(result: Any, authorization: Any, versions_report: Optional[Mapping
         "rules_fired": [] if result.verdict is None else [str(r) for r in result.verdict.reasons],
         "judge": _judge(result, versions_report),
         "decision": result.decision,
+        "final_verdict": approval.final_verdict(result.decision, authorization) if granted else None,
         "held_digest": result.held_digest,
         "held_tree_digest": getattr(result, "held_tree_digest", None),
         "participants": _participants(versions_report),

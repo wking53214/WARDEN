@@ -32,10 +32,6 @@ logger = logging.getLogger("warden.horsemen")
 #: The `--scope` values of the command line, as change classes.
 SCOPE_CLASSES = {"documentation": ChangeClass.DOCUMENTATION_ONLY, "code": ChangeClass.CLEANUP}
 
-#: Warden's decision, as the verdict a receipt carries. Only a plain ACCEPT is approved.
-_FINAL_VERDICTS = {"ACCEPT": "APPROVED"}
-
-
 def _finding(defect: Any) -> GhostFinding:
     return GhostFinding(
         finding_id=str(getattr(defect, "ghost_id", "") or ""),
@@ -100,8 +96,7 @@ def receipt_for_run(*, result: Any, target: Path, authorization: Optional[Author
     flow.authorize(wid, actor=authorization.actor, operation=authorization.operation,
                    subject=authorization.subject, reason=authorization.reason,
                    authority_source=authorization.authority,
-                   authority_provenance=approval.describe(authorization.actor, authorization.verified_by,
-                                                          authorization.approver_key))
+                   authority_provenance=approval.provenance(authorization))
     if authorization.authority != "human_operator":
         state.notes.append("UNKNOWN: the approver's identity was not verified "
                            "(no signed approval; a typed name or a terminal answer is not a signature)")
@@ -118,9 +113,7 @@ def receipt_for_run(*, result: Any, target: Path, authorization: Optional[Author
     unmeasured = [f"UNKNOWN: {name} was not measured" for name in result.unmeasured]
     state.notes.extend(unmeasured)
 
-    verdict = _FINAL_VERDICTS.get(result.decision, result.decision)
-    if verdict == "APPROVED" and authorization.authority != "human_operator":
-        verdict = "REQUIRES_HUMAN_REVIEW"   # an unverified approver can not carry a change to APPROVED
+    verdict = approval.final_verdict(result.decision, authorization)   # the same rule the record's claim row uses
     receipt = flow.finalize(wid, after_revision=after, final_verdict=verdict, cns_readiness="UNKNOWN")
     logger.info("receipt %s: %s, %d handoff(s)", receipt.receipt_id, receipt.final_verdict, len(receipt.handoff_ids))
     return receipt

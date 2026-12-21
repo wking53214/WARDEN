@@ -70,3 +70,22 @@ def describe(actor: str, verified_by: str, key: str = "") -> str:
         return (f"name given as {actor!r}, confirmed on a terminal; NOT verified (a terminal answer is not a "
                 "signature)")
     return f"name given as {actor!r}; NOT verified (no signed approval)"
+
+
+#: Warden's decision, as the verdict a receipt carries. Only a plain ACCEPT is approved.
+FINAL_VERDICTS = {"ACCEPT": "APPROVED"}
+
+
+def provenance(authorization) -> str:
+    """The `authority_provenance` of a grant: `describe` over its approver, so it names the approver's key fingerprint
+    when the approval was signed. The receipt and the record's claim row both take it from here."""
+    return describe(authorization.actor, authorization.verified_by, authorization.approver_key)
+
+
+def final_verdict(decision: str, authorization) -> str:
+    """The `final_verdict` a run's decision becomes under `authorization`. An unverified approver can not carry a change
+    to APPROVED. The receipt and the record's claim row both take it from here, so the two can not drift apart."""
+    verdict = FINAL_VERDICTS.get(decision, decision)
+    if verdict == "APPROVED" and authorization.authority != "human_operator":
+        verdict = "REQUIRES_HUMAN_REVIEW"
+    return verdict
