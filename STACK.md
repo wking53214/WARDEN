@@ -86,7 +86,7 @@ place that states one of them disagrees with the others.
 
 | Repository | Version | Commit |
 |---|---|---|
-| ghost_tools | 1.11.0 | `09612f9f384ad9a0c1db5115264b1bfc9e64369b` |
+| ghost_tools | 1.11.0 | `2a550dd47627b84211b68e6b80f895d485361a7a` |
 | SWIZZLE | 0.8.13 | `c55b4dc3af41c8c09786bfb05cbc57dd871adc57` |
 | ASSAY | 0.11.10 | `f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c` |
 | JUDGE | 0.28.0 | `1004385be01cce320017f6f0443a23a3a055f2d4` |

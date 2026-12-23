@@ -16,6 +16,9 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 - The CNS pin moves from `v4.4.0` to `v4.5.1` (`37e336a9ce82f34c26e4e4d7d9ae9666596b5604`, a lightweight tag). The `cns` package is the same in both but
   for its version string, so no Warden code changes and the version stays 1.2.0. Changed: `pyproject.toml`, the docs and the
   CI comments that state the pin, and the pin text in `tests/test_docs.py`.
+- The ghost_tools pin moves from `09612f9` to `2a550dd` (still 1.11.0), whose `cns` extra is also CNS `v4.5.1`: CNS's
+  repin refuses a circuit whose repositories pin two CNS releases. Between the two commits only its README, its changelog
+  and its CNS pin changed.
 
 ## [1.2.0] - 2026-12-21
 
