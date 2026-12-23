@@ -15,16 +15,16 @@ permissions:
 # (in every job that checks it out, and the matching `--expect` in the `circuit` job, `pyproject.toml` for
 # ghost_tools, and STACK.md), read the sibling's CHANGELOG for what moved, and run the whole job set once.
 # `tests/test_docs.py` fails if the pins disagree with each other.
-#   ghost_tools 1.11.0 09612f9f384ad9a0c1db5115264b1bfc9e64369b
+#   ghost_tools 1.11.0 2a550dd47627b84211b68e6b80f895d485361a7a
 #   SWIZZLE     0.8.13  c55b4dc3af41c8c09786bfb05cbc57dd871adc57
 #   ASSAY       0.11.10  f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c
 #   JUDGE       0.28.0  1004385be01cce320017f6f0443a23a3a055f2d4
 # These four are the last set this repository's CI tested on its own. None of them is claimed to be the head of any
 # repository's `main`, and a sibling may have moved on. Whether the set that lands works together is checked by the
-# `stack` job in the CNS repository (github.com/wking53214/CNS), not here. The cns extra of the ghost_tools commit is the CNS v4.4.0 tag, the same as
+# `stack` job in the CNS repository (github.com/wking53214/CNS), not here. The cns extra of the ghost_tools commit is the CNS v4.5.1 tag,
 # the pin here; those of the SWIZZLE and ASSAY commits are at an older tag, behind it (those extras are not installed here). The CNS dependency of the JUDGE commit is the v4.4.0 tag; Judge is
 # installed with --no-deps, so CNS there is the pin of this repository.
-# CNS is pinned by the tag `v4.4.0` in `pyproject.toml` (a lightweight tag that points at the commit 3c33217).
+# CNS is pinned by the tag `v4.5.1` in `pyproject.toml` (a lightweight tag that points at the commit 37e336a).
 # The `assay-latest` job is the one place a sibling is taken at its newest commit, on purpose, and it cannot
 # fail the build.
 #
@@ -93,11 +93,11 @@ jobs:
           repository: wking53214/ASSAY
           ref: f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c
           path: _circuit/ASSAY
-      # ghost_tools 1.11.0 (09612f9)
+      # ghost_tools 1.11.0 (2a550dd)
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
         with:
           repository: wking53214/ghost_tools
-          ref: 09612f9f384ad9a0c1db5115264b1bfc9e64369b
+          ref: 2a550dd47627b84211b68e6b80f895d485361a7a
           path: _circuit/ghost_tools
       # SWIZZLE 0.8.13 (c55b4dc)
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
@@ -122,7 +122,7 @@ jobs:
       - run: >
           python tools/circuit_smoke.py
           --ghost-tools _circuit/ghost_tools --swizzle _circuit/SWIZZLE --assay _circuit/ASSAY --real-judge
-          --expect ghost_tools=09612f9f384ad9a0c1db5115264b1bfc9e64369b
+          --expect ghost_tools=2a550dd47627b84211b68e6b80f895d485361a7a
           --expect swizzle=c55b4dc3af41c8c09786bfb05cbc57dd871adc57
           --expect assay=f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c
 

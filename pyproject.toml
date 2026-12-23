@@ -24,9 +24,9 @@ classifiers = [
     ]
 # The shared rows (seat contract, defects, run record) come from the hub.
 # Pinned by tag, spelled the same way in every repository of the circuit (CNS's seat_pins check compares the text, and
-# pip treats a tag URL and a commit URL as two sources). The tag points at the commit 3c3321710eba7549bd13ee4c7e227399e4021722 (a lightweight tag).
+# pip treats a tag URL and a commit URL as two sources). The tag points at the commit 37e336a9ce82f34c26e4e4d7d9ae9666596b5604 (a lightweight tag).
 # To bump it, change the tag here and the CNS row in STACK.md together and run the full suite.
-dependencies = ["cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"]  # v4.4.0 = 3c3321710eba7549bd13ee4c7e227399e4021722
+dependencies = ["cns @ git+https://github.com/wking53214/CNS.git@v4.5.1"]  # v4.5.1 = 37e336a9ce82f34c26e4e4d7d9ae9666596b5604
 
 [project.urls]
 Homepage = "https://github.com/wking53214/Warden"
@@ -42,7 +42,7 @@ dev = ["pytest>=8", "ruff==0.17.1", "mypy==2.4.0"]
 # visible and pinned: `pip install -e '.[ghost]'` from a checkout (a bare `warden` on PyPI is another project). Pinned to a full commit SHA
 # (ghost_tools 1.11.0); to bump it, change the SHA and
 # note the version it corresponds to here, and the same SHA in .github/workflows/tests.yml and STACK.md.
-ghost = ["ghost-tools @ git+https://github.com/wking53214/ghost_tools@09612f9f384ad9a0c1db5115264b1bfc9e64369b"]
+ghost = ["ghost-tools @ git+https://github.com/wking53214/ghost_tools@2a550dd47627b84211b68e6b80f895d485361a7a"]
 
 [tool.setuptools]
 packages = ["warden", "warden.horsemen"]
