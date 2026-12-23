@@ -90,7 +90,7 @@ place that states one of them disagrees with the others.
 | SWIZZLE | 0.8.13 | `c55b4dc3af41c8c09786bfb05cbc57dd871adc57` |
 | ASSAY | 0.11.10 | `f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c` |
 | JUDGE | 0.28.0 | `1004385be01cce320017f6f0443a23a3a055f2d4` |
-| CNS | v4.4.0 | `3c3321710eba7549bd13ee4c7e227399e4021722` |
+| CNS | v4.5.1 | `37e336a9ce82f34c26e4e4d7d9ae9666596b5604` |
 
 ASSAY's answer key needs numpy and matplotlib installed normally, with matplotlib's own dependencies (Pillow,
 `packaging` and the rest). Installing them with `--no-deps` leaves 56 of the 60 claims proven, so the key is NOT PROVEN
