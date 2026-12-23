@@ -48,7 +48,7 @@ JUDGE     ACCEPT (stands) · REJECT (whole tree put back) · INSUFFICIENT (repor
 Known limit of the claim seat: the claim test (`--claim-test`) is the claimant's own, and a weak one lets a wrong patch through (6 of 8 wrong patches were accepted in a blind run on 8 sealed cases; see [docs/LIMITS.md](docs/LIMITS.md)).
 
 Each seat declares `requires_contract = "1"` and reads and returns the shared rows defined in
-CNS. Warden imports those rows from CNS (a required dependency, pinned at `v4.4.0`) and makes the decisions with them itself; CNS supplies shapes and decides nothing. Warden tells a Drafter, when one is seated, the grant's scope
+CNS. Warden imports those rows from CNS (a required dependency, pinned at `v4.5.1`) and makes the decisions with them itself; CNS supplies shapes and decides nothing. Warden tells a Drafter, when one is seated, the grant's scope
 (`documentation` or `code`) before it asks it.
 
 **One command runs the circuit.** With a clone of each repository in one folder (names matched
@@ -78,9 +78,9 @@ those folders still must have no uncommitted changes. The manifest is the shape 
 Warden's CI runs against these sibling commits, each a full SHA. They are the last set this repository's CI tested on its
 own; none is claimed to be the head of any repository's `main`, none is tagged, and a sibling may have moved on. Whether the
 set that lands works together is checked by the `stack` job in the CNS repository, not here.
-CNS is the exception: `pyproject.toml` pins it by the tag `v4.4.0`, spelled the same way in every repository of the
+CNS is the exception: `pyproject.toml` pins it by the tag `v4.5.1`, spelled the same way in every repository of the
 circuit, and its row gives the commit the tag is (a lightweight tag, so the row gives the commit it points at).
-The ASSAY commit (`f16c2ec`, 0.11.10) has its cns extra at the CNS v4.4.0 tag, the pin here. The JUDGE commit (`1004385`, 0.28.0) depends on CNS at the v4.4.0 tag, the pin here; Judge is installed with `--no-deps`, so CNS there is this repository's pin. CNS's stack manifest (`contracts/warden-stack.json`) names the same JUDGE commit, `1004385`, and the same ASSAY, ghost_tools and SWIZZLE commits as the table below. The Judge moved from 0.5.1 to 0.5.3 in an earlier set so that Warden's own `circuit` job exercises the rulings of the Judge that ships.
+The ASSAY commit (`f16c2ec`, 0.11.10) has its cns extra at the CNS v4.4.0 tag, one release behind the pin here. The JUDGE commit (`1004385`, 0.28.0) depends on CNS at the v4.4.0 tag, also behind it; Judge is installed with `--no-deps`, so CNS there is this repository's pin. CNS's stack manifest (`contracts/warden-stack.json`) names the same JUDGE commit, `1004385`, and the same ASSAY, ghost_tools and SWIZZLE commits as the table below. The Judge moved from 0.5.1 to 0.5.3 in an earlier set so that Warden's own `circuit` job exercises the rulings of the Judge that ships.
 `pyproject.toml` pins the `ghost` extra to the same ghost_tools commit, and `tests/test_docs.py` fails if any
 place that states one of them disagrees with the others.
 

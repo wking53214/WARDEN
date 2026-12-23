@@ -21,10 +21,10 @@ permissions:
 #   JUDGE       0.28.0  1004385be01cce320017f6f0443a23a3a055f2d4
 # These four are the last set this repository's CI tested on its own. None of them is claimed to be the head of any
 # repository's `main`, and a sibling may have moved on. Whether the set that lands works together is checked by the
-# `stack` job in the CNS repository (github.com/wking53214/CNS), not here. The cns extra of the ghost_tools commit is the CNS v4.4.0 tag, the same as
+# `stack` job in the CNS repository (github.com/wking53214/CNS), not here. The cns extra of the ghost_tools commit is the CNS v4.4.0 tag, one release behind
 # the pin here; those of the SWIZZLE and ASSAY commits are at an older tag, behind it (those extras are not installed here). The CNS dependency of the JUDGE commit is the v4.4.0 tag; Judge is
 # installed with --no-deps, so CNS there is the pin of this repository.
-# CNS is pinned by the tag `v4.4.0` in `pyproject.toml` (a lightweight tag that points at the commit 3c33217).
+# CNS is pinned by the tag `v4.5.1` in `pyproject.toml` (a lightweight tag that points at the commit 37e336a).
 # The `assay-latest` job is the one place a sibling is taken at its newest commit, on purpose, and it cannot
 # fail the build.
 #
