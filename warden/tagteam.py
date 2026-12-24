@@ -33,8 +33,10 @@ import dataclasses
 import hashlib
 import logging
 import os
+import shutil
 import stat
 import sys
+import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -44,13 +46,14 @@ from . import gitstate, held, runstate, textio
 from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
+from .claimlines import MAX_REVERTS, changed_hunks, coverage_record, mutants, revert_variants
 from .deletion import commented_variant, is_deletion, keep_variant, removal_rows, stamp_now
 from . import evidence_sign
 from .evidence_sign import EvidenceNotSigned, Signer as EvidenceSigner
 from .ghost import GhostCrashed, GhostRefused, _clean as _plain, defects_from_ghost, scan as ghost_scan
 from .textio import clip as _clip
-from .guard import (FORBIDDEN_DIRS, iter_tree, SeatBrokeCharter, Snapshot, _RESTORE_LIMIT, hooks_dirs, is_protected,
-                    is_test_code, real_rel, violation, watch)
+from .guard import (FORBIDDEN_DIRS, iter_tree, SeatBrokeCharter, Snapshot, _RESTORE_LIMIT, _SKIP, hooks_dirs,
+                    is_protected, is_test_code, real_rel, violation, watch)
 from .isolation import InstrumentRootError
 from .models import Defect, FileEdit, Transformation, TransformationStatus, safe_id
 from .roles import Evidence, Facts, Finisher, Drafter, Judge, Verdict
@@ -287,6 +290,7 @@ class TagTeam:
         #: The claim test (`--claim-test`): a test file given beside a claimed change, run on the starting tree and on
         #: the final tree and handed to the Judge as `Evidence.claim_test` (CNS 4.4.0). None: no claim test was given.
         self.claim_test = Path(claim_test) if claim_test is not None else None
+        self._cover_claim = False  # True only for the claim test run on the final tree (A1: which changed lines ran)
         #: Packages the operator declares third-party for Ghost (`--ghost-external`; Ghost's `--external`), so a guarded
         #: import of one is not an unchecked boundary. Named in the notes of every run that uses them.
         self.ghost_external = tuple(ghost_external)
@@ -563,6 +567,7 @@ class TagTeam:
             ids = {d.identity for d in first} | {d.identity for d in current}
             extra["ghost_severity"] = {i: self._ghost_words[i] for i in sorted(ids) if i in self._ghost_words}
         if self.claim_test is not None:
+            self._cover_claim = True
             claim_after = self._claim_run(target, python, "on the final state, for the Judge")
             if "claim_test" in {f.name for f in dataclasses.fields(Evidence)}:
                 extra["claim_test"] = {"sha256": self._claim_sha, "before": self._claim_before, "after": claim_after}
@@ -1307,16 +1312,100 @@ class TagTeam:
         # The whole tree, tests included (upgrade review S2): a claim test that edits any file of the target stops
         # the run, whether or not the run is confined.
         tree_before = _fingerprint(target)
+        cover = self._cover_claim  # set for the run on the final tree only
+        skipped: list[str] = []
+        hunks = changed_hunks(self._start.files, target, skipped) if cover else None  # type: ignore[union-attr]
         run = run_claim_test(target, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
-                             data=self._claim_bytes, **({"confine": True} if self.confine_suite else {}))
+                             data=self._claim_bytes, cover_files=list(hunks) if hunks else None,
+                             **({"confine": True} if self.confine_suite else {}))
         self._notes.append(f"Claim test {when} (sha256 {self._claim_sha[:12]}): {run.describe()}.")
         if _fingerprint(target) != tree_before:
             self._notes.append("Claim test: the claim test changed files of the target while it ran; nothing it "
                                "showed can be used.")
             raise SuiteChangedSource("the claim test changed files of the target while it ran")
-        return {"ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
-                "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
-                "reason": _plain(run.reason or "", 160)}
+        record: dict[str, object] = {
+                  "ran": bool(run.ran), "passed": run.passed, "failed": run.failed, "errors": run.errors,
+                  "skipped": run.skipped, "xfailed": run.xfailed, "xpassed": run.xpassed, "exit_code": run.exit_code,
+                  "reason": _plain(run.reason or "", 160)}
+        if cover:
+            if hunks is None:
+                record["changed_lines"] = {"checked": False, "why": "the starting files were not kept, so the changed "
+                                                                   "lines cannot be told"}
+            elif hunks:
+                record["changed_lines"] = coverage_record(hunks, getattr(run, "executed", None), skipped)
+                if run.ran and run.passed and not (run.failed or run.errors):
+                    record["hunk_revert"] = self._revert_runs(target, python)
+                    record["mutants"] = self._mutant_runs(target, python, hunks, getattr(run, "executed", None))
+                    # Those runs execute the claim test again, on copies. Unconfined, it can still reach the target
+                    # itself, so the check made after the first run is made again after the last (second review).
+                    if _fingerprint(target) != tree_before:
+                        self._notes.append("Claim test: the claim test changed files of the target during its runs "
+                                           "on copies (a change undone, a small wrong variant); nothing it showed "
+                                           "can be used.")
+                        raise SuiteChangedSource("the claim test changed files of the target while it ran")
+        return record
+
+    def _mutant_runs(self, target: Path, python: str, hunks: dict, executed: Optional[dict]) -> dict:
+        """A3: run the claim test on copies of the final tree with one small mechanical change made on a changed
+        line the claim test ran. Plain data for `Evidence.claim_test`; the Judge decides what share must be caught."""
+        made = mutants(target, hunks, executed)
+        if made is None:
+            return {"checked": False, "why": "the claim test's line record is missing, so no line can be chosen"}
+        chosen, total = made
+        results = [{"file": rel, "line": line, "what": what, "outcome": self._revert_one(target, python, rel, text)}
+                   for rel, line, what, text in chosen]
+        self._notes.append(f"Claim test with one small change made at a time: {len(results)} of {total} changes run, "
+                           f"{sum(r['outcome'] == 'caught' for r in results)} caught, "
+                           f"{sum(r['outcome'] == 'survived' for r in results)} survived.")
+        return {"checked": True, "total": total, "results": results}
+
+    def _revert_runs(self, target: Path, python: str) -> dict:
+        """A2: run the claim test once per hunk of the change on a copy of the final tree with only that hunk put back.
+        Plain data for `Evidence.claim_test`: per hunk `caught` (the test fails or errors), `survived` (it still passes:
+        the hunk is not tested) or `unknown` (it could not be told). The target itself is never touched."""
+        variants = revert_variants(self._start.files, target)  # type: ignore[union-attr]
+        if variants is None:
+            return {"checked": False, "why": "the starting files were not kept, so a hunk cannot be undone"}
+        results = [{"file": rel, "hunk": number, "outcome": self._revert_one(target, python, rel, text)}
+                   for rel, number, text in variants[:MAX_REVERTS]]
+        self._notes.append("Claim test with one hunk undone at a time: "
+                           + (", ".join(f"{r['file']} #{r['hunk']} {r['outcome']}" for r in results) or "no hunks")
+                           + ".")
+        return {"checked": True, "results": results, "skipped": max(0, len(variants) - MAX_REVERTS)}
+
+    def _revert_one(self, target: Path, python: str, rel: str, text: Optional[str]) -> str:
+        # The copy carries a neutral name and the target's own last folder name, so the claim test cannot tell it from
+        # the real tree by its path alone (review H2; a determined claimant can still find a difference).
+        with tempfile.TemporaryDirectory(prefix="tmp") as folder:
+            copy, total = Path(folder) / Path(target).name, 0
+            for path in iter_tree(target):
+                name = path.relative_to(target)
+                if not path.is_file() or any(part in _SKIP for part in name.parts):
+                    continue
+                total += path.stat().st_size
+                if total > _RESTORE_LIMIT:
+                    return "unknown"
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, copy / name)
+            if text is None:
+                (copy / rel).unlink(missing_ok=True)
+            else:
+                (copy / rel).write_text(text, encoding="utf-8")
+            run = run_claim_test(copy, python, self.claim_test, self.suite_timeout,  # type: ignore[arg-type]
+                                 data=self._claim_bytes, cover_files=[rel] if text is not None else None,
+                                 **({"confine": True} if self.confine_suite else {}))
+            if not run.ran:
+                return "unknown"
+            # An assertion that fails is what a test about the change does. An error with nothing failed (an import
+            # that broke, a copy the run could not read) shows nothing about the test (review H4), and a variant
+            # counts only if the copy's own file was the code that ran: an installed copy of the project would run
+            # the final code and pass whatever was undone here.
+            ran_copy = text is None or bool((getattr(run, "executed", None) or {}).get(rel))
+            if run.failed and ran_copy:
+                return "caught"
+            if run.passed and not run.failed and not run.errors and text is not None and ran_copy:
+                return "survived"
+            return "unknown"
 
     def _environment(self, target: Path, python: str) -> Optional[dict]:
         """The environment key of the suite about to run (see `suite.suite_environment`), or None when it is not asked
