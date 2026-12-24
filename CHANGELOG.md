@@ -11,6 +11,8 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+- **Claim test hardening, A1 to A3 (CIRCUIT-benchmark runs/PLAN-claim-test-hardening.md).** Beside the claim test's counts, the run on the final tree now records three things inside the existing hashed `claim_test` record (no new ledger column), for the Judge 0.31.0 to read: `changed_lines` (per hunk of the change, how many changed executable lines there are and how many the claim test ran; a small line tracer in a second pytest plugin, `warden/claimlines.py`), `hunk_revert` (the claim test run once per hunk on a copy of the final tree with only that hunk put back, at most 12 hunks) and `mutants` (the claim test run on copies with one small mechanical change on a changed line it ran, at most 20, an even fixed sample past that). The target tree is never touched. New cases in `tests/test_claim_lines.py`, `tests/test_claim_revert.py` and `tests/test_claim_mutants.py`; `docs/ARCHITECTURE.md` regenerated for the new module; no test edited. The Warden version is unchanged (1.0.0); the release number is the owner's call.
+
 ## [1.3.0] - 2026-12-23
 
 `CONTRACT` is still `"1"`. Tagged `v1.3.0` by the owner on the merge commit of this release (see the tag sentence above).
