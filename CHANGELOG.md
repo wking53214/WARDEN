@@ -5,11 +5,18 @@ and the version in `warden/__init__.py` (read by `pyproject.toml`) is the single
 The seat contract (`warden.CONTRACT`) is `"1"` throughout and has not changed.
 
 Release tags exist up to `v0.12.0` (an annotated tag that peels to `72e5745`), and one more, `v0.16.5` (created 2026-11-05 on commit `8f808d9`); `v0.8.0` and `v0.9.0` also exist, and so does `v1.0.0` (on `0339c09`, checked 2026-12-09); the `0.13.x` releases are not tagged, and
-`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists, as does `v1.1.0` (on `2a0de6d`, checked 2026-12-21); `v1.2.0` is created by the owner on the commit that merges the 1.2.0 release pull request, so it does not exist until then. The
+`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists, as do `v1.1.0` (on `2a0de6d`, checked 2026-12-21) and `v1.2.0` (on `cfb7c72`, checked 2026-12-23); `v1.3.0` is created by the owner on the commit that merges the 1.3.0 release pull request, so it does not exist until then. The
 older `v0.10.0` tag does not match its tree: it points at a tree whose `__version__` is `0.9.0`. Tagging is the owner's
 decision, and the repositories that pin Warden (Judge, and the released Drafter, Burnish and WATCHER_MCU) pin it by full commit SHA, not by tag.
 
 ## [Unreleased]
+
+## [1.3.0] - 2026-12-23
+
+`CONTRACT` is still `"1"`. Tagged `v1.3.0` by the owner on the merge commit of this release (see the tag sentence above).
+The release that can have the Judge's evidence signed through SIGNET and have the Judge check it before it decides. Both are
+off unless asked for, and a run without the new options is what it was. The release step edits `tests/test_docs.py` only to
+allow 1.3 in its tag-sentence guard.
 
 ### Added
 
@@ -32,7 +39,7 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 - The tested JUDGE moves from `1004385` to `219ca8c5ec3653a437ebf5ef5cd611a628ccb930` (JUDGE PR #79, still 0.28.0), in `.github/workflows/tests.yml`, `STACK.md` and
   `docs/WHAT_WORKS.md`. It adds `judge.signed_seat:SignedJudge`; its rules are unchanged.
 - The CNS pin moves from `v4.4.0` to `v4.5.1` (`37e336a9ce82f34c26e4e4d7d9ae9666596b5604`, a lightweight tag). The `cns` package is the same in both but
-  for its version string, so no Warden code changes and the version stays 1.2.0. Changed: `pyproject.toml`, the docs and the
+  for its version string, so no Warden code changes with it. Changed: `pyproject.toml`, the docs and the
   CI comments that state the pin, and the pin text in `tests/test_docs.py`.
 - The ghost_tools pin moves from `09612f9` to `2a550dd` (still 1.11.0), whose `cns` extra is also CNS `v4.5.1`: CNS's
   repin refuses a circuit whose repositories pin two CNS releases. Between the two commits only its README, its changelog
