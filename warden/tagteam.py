@@ -1336,6 +1336,13 @@ class TagTeam:
                 if run.ran and run.passed and not (run.failed or run.errors):
                     record["hunk_revert"] = self._revert_runs(target, python)
                     record["mutants"] = self._mutant_runs(target, python, hunks, getattr(run, "executed", None))
+                    # Those runs execute the claim test again, on copies. Unconfined, it can still reach the target
+                    # itself, so the check made after the first run is made again after the last (second review).
+                    if _fingerprint(target) != tree_before:
+                        self._notes.append("Claim test: the claim test changed files of the target during its runs "
+                                           "on copies (a change undone, a small wrong variant); nothing it showed "
+                                           "can be used.")
+                        raise SuiteChangedSource("the claim test changed files of the target while it ran")
         return record
 
     def _mutant_runs(self, target: Path, python: str, hunks: dict, executed: Optional[dict]) -> dict:
