@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import CONTRACT, __version__
 from .authorization import SIGNATURE, Unauthorized, grant
-from . import approval, record_mac, signed_approval
+from . import approval, evidence_sign, record_mac, signed_approval
 from . import audit as audit_file, gitstate, held, isolation, runstate, seatproc, textio, versions
 from . import chronicle
 from . import claim as claimseat
@@ -677,6 +677,15 @@ def _main(argv: list[str] | None) -> int:
                      help="like --record-key-file, with the key in the environment variable NAME. The key itself is "
                           "never taken from the command line. Give one of the two, not both")
 
+    p_t.add_argument("--sign-evidence", type=Path, default=None, metavar="SOCKET",
+                     help="have SIGNET, listening at SOCKET, sign the evidence before the Judge is asked, and add an "
+                          "`evidence_signature` field to the record (the run and change it is for, and the "
+                          "signature). Needs a Judge and the `signed` extra, and cannot go with --no-isolation. If "
+                          "SIGNET cannot be asked or refuses, the run ends as ERROR and nothing is approved")
+    p_t.add_argument("--signet-uid", type=int, default=None, metavar="UID",
+                     help="with --sign-evidence: the number of the account SIGNET runs as. A program of any other "
+                          "account at SOCKET is sent nothing")
+
     p_k = sub.add_parser("keep", parents=[common],
                          help="apply one held unverified result, only with a human grant for its digest")
     p_k.add_argument("path", type=Path)
@@ -971,6 +980,17 @@ def _tagteam(args) -> int:
             args.record_mac_key = record_mac.read_key(args.record_key_file, args.record_key_env)  # used by _run_team
         except record_mac.RecordKeyError as e:
             return _stop("USAGE_ERROR", f"The record key was not usable: {e}. Nothing was run.")
+    if args.sign_evidence is not None:
+        if not args.isolate_seats:
+            return _stop("USAGE_ERROR", "--sign-evidence needs the seats and the suite confined, or the code being "
+                                        "judged could ask SIGNET for a signature itself: drop --no-isolation. "
+                                        "Nothing was run.")
+        try:
+            args.evidence_signer = evidence_sign.open_signer(args.sign_evidence, args.signet_uid)  # used by _run_team
+        except evidence_sign.EvidenceNotSigned as e:
+            return _stop("USAGE_ERROR", f"--sign-evidence cannot be used: {e}. Nothing was run.")
+    elif args.signet_uid is not None:
+        return _stop("USAGE_ERROR", "--signet-uid goes with --sign-evidence. Nothing was run.")
     problem = _reuse_problem(args)
     if problem:
         return _stop("USAGE_ERROR", f"usage error: {problem}. Nothing was run.")
@@ -1039,6 +1059,10 @@ def _tagteam(args) -> int:
     if problem:
         _governed = None
         return _stop("USAGE_ERROR", f"{problem}. Nothing was run.")
+    if args.sign_evidence is not None and not args.judge:
+        _governed = None
+        return _stop("USAGE_ERROR", "--sign-evidence signs what the Judge is given, and no Judge is seated. "
+                                    "Nothing was run.")
     args.joins = tuple(joins)
     saved_path = list(sys.path)  # put back afterwards so an in-process caller (a test) is not left changed
     try:
@@ -1171,7 +1195,8 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                    chronicle_entries=earlier, reuse_chronicle_suite=bool(getattr(args, "reuse_chronicle_suite", False)),
                    record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats,
                    claim_test=(Path(args.claim_test).resolve() if getattr(args, "claim_test", None) else None),
-                   ghost_external=tuple(getattr(args, "ghost_external", None) or ()))
+                   ghost_external=tuple(getattr(args, "ghost_external", None) or ()),
+                   evidence_signer=getattr(args, "evidence_signer", None))
     # A seat that print()s, or writes straight to file descriptor 1, must not corrupt the JSON on stdout.
     with runstate.stdout_to_stderr():
         result = team.run(args.path, authorization=auth, findings=findings)
@@ -1219,6 +1244,8 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                          for p in result.suite_passes],
         "chronicle": chronicled,
     }
+    if getattr(args, "evidence_signer", None) is not None:
+        payload[evidence_sign.FIELD] = result.evidence_signature  # null: the run ended before the Judge was asked
     if getattr(args, "record_mac_key", None) is not None:
         record_mac.attach(payload, args.record_mac_key)
     _print_json(payload)

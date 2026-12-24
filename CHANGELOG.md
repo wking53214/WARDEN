@@ -11,6 +11,16 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+### Added
+
+- **`tagteam --sign-evidence SOCKET` has SIGNET sign the evidence before the Judge is asked** (step 2 of the Judge's release
+  must-have 2, owner's OK of 2026-12-23). The record gains `evidence_signature`: a binding (a random name for the run, and the
+  digests of the tree before and after) and SIGNET's signature over the binding and the evidence's SHA-256. If SIGNET is not
+  there or refuses, the run ends as ERROR before the Judge is asked and the tree is put back. `--signet-uid UID` names the
+  account SIGNET must run as. Refused with `--no-isolation` and without a Judge. New module `warden/evidence_sign.py`, new
+  optional extra `signed`, new tests against a real SIGNET in `tests/test_evidence_sign.py`. Without the option nothing
+  changes. The Judge seated in the loop does not check the signature yet; `judge decide` can, from JUDGE's PR #78 on.
+
 ### Changed
 
 - The CNS pin moves from `v4.4.0` to `v4.5.1` (`37e336a9ce82f34c26e4e4d7d9ae9666596b5604`, a lightweight tag). The `cns` package is the same in both but

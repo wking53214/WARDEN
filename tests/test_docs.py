@@ -71,7 +71,7 @@ def test_the_readme_states_no_test_count_that_could_drift():
 def test_dependencies_and_ci_siblings_are_pinned_to_full_commits():
     pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     git_deps = re.findall(r"git\+https://[^\"'\s]+", pyproject)
-    assert len(git_deps) == 2
+    assert len(git_deps) == 3
     for dep in git_deps:
         if "/CNS.git@" in dep:      # CNS is pinned by tag, see test_the_cns_pin_is_the_v2_1_0_tag_and_is_stated_in_stack
             continue
