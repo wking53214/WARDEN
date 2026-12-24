@@ -12,6 +12,12 @@ WHAT THE BINDING SAYS
     of the tree the Judge is asked about, the same digests the claim row carries. So an honest signature made for one
     change does not fit another.
 
+WHO CHECKS IT
+    With `--evidence-registry` and `--evidence-root-key`, the Judge in the loop: it is handed the signed package and
+    not the plain evidence, through a method only a Judge that insists on signatures has (`decide_signed`). The loop
+    tells it the run and the change, not the signer, so a signer that answers with an old signature is caught.
+    Without those options the signature is only recorded, and `judge decide` can check it afterwards.
+
 WHEN IT CANNOT SIGN
     The run ends as ERROR before the Judge is asked, and the tree is put back. Evidence is never handed on unsigned once
     signing was asked for.
@@ -27,8 +33,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import secrets
 import stat
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional
 
@@ -38,12 +46,62 @@ LABEL = b"warden-evidence-signature/1\n"
 #: The run record field that holds the binding and the signature. Present only when signing was asked for.
 FIELD = "evidence_signature"
 
-#: What the loop calls with (evidence, change): the binding and the signature, or `EvidenceNotSigned`.
-Signer = Callable[[Mapping[str, Any], str], dict[str, Any]]
+#: What the loop calls with (evidence, run, change): the binding and the signature, or `EvidenceNotSigned`.
+Signer = Callable[[Mapping[str, Any], str, str], dict[str, Any]]
+#: The method of a Judge that decides on signed evidence only, and the Judge a `--stack` folder seats for it.
+JUDGE_METHOD = "decide_signed"
+SIGNED_JUDGE = "judge.signed_seat:SignedJudge"
+
+
+@dataclass(frozen=True)
+class Trust:
+    """What the Judge checks the signature against: SIGNET's key registry, as text, the root key that must have signed
+    it, and the lowest registry version to accept. The person who starts the run gives all three."""
+
+    registry_text: str
+    root_key: str
+    min_version: int = 1
 
 
 class EvidenceNotSigned(RuntimeError):
     """The evidence could not be signed. The message says why and never holds evidence."""
+
+
+def new_run() -> str:
+    """A name no other run has."""
+    return "run-" + secrets.token_hex(16)
+
+
+def printed(evidence: Mapping[str, Any]) -> Any:
+    """The evidence exactly as the run record's `evidence` reads back: what is signed, and what the Judge is handed."""
+    return json.loads(json.dumps(evidence))
+
+
+def read_trust(registry: Path, root_key: str, min_version: int) -> Trust:
+    """`Trust` from the registry file at `registry`. Raises `EvidenceNotSigned` when the Judge could never accept a
+    signature with it, so a long run does not start only to end undecided. The Judge checks it all again itself."""
+    try:
+        from signet.registry import RegistryError, load_registry
+    except ImportError:
+        raise EvidenceNotSigned("SIGNET is not installed (install warden[signed])") from None
+    path = Path(registry).expanduser()
+    try:
+        if not path.is_file():
+            raise EvidenceNotSigned(f"the key registry {str(path)!r} is not a file")
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as err:
+        raise EvidenceNotSigned(f"the key registry {str(path)!r} cannot be read ({type(err).__name__})") from None
+    if not re.fullmatch(r"[0-9a-f]{64}", root_key):
+        raise EvidenceNotSigned("the root key must be 64 lower-case hexadecimal characters")
+    if min_version < 1:
+        raise EvidenceNotSigned("the lowest accepted registry version must be at least 1")
+    try:
+        purposes = load_registry(text, root_key, min_version=min_version).purposes
+    except RegistryError as err:
+        raise EvidenceNotSigned(f"the key registry cannot be trusted: {err}") from None
+    if purposes.get(PURPOSE) != LABEL:
+        raise EvidenceNotSigned(f"the key registry does not list the purpose {PURPOSE!r} with Warden's label")
+    return Trust(text, root_key, min_version)
 
 
 def open_signer(socket_path: Path, uid: Optional[int] = None) -> Signer:
@@ -66,13 +124,11 @@ def open_signer(socket_path: Path, uid: Optional[int] = None) -> Signer:
     if uid is not None and uid < 0:
         raise EvidenceNotSigned("the account number given for SIGNET is not one")
     ask = signer(path, PURPOSE, expected_uid=uid)
-    run = "run-" + secrets.token_hex(16)
 
-    def sign(evidence: Mapping[str, Any], change: str) -> dict[str, Any]:
+    def sign(evidence: Mapping[str, Any], run: str, change: str) -> dict[str, Any]:
         binding = {"run": run, "change": change}
         try:
-            printed = json.loads(json.dumps(evidence))  # exactly what the record's `evidence` reads back as
-            digest = hashlib.sha256(canonical(printed)).hexdigest()
+            digest = hashlib.sha256(canonical(printed(evidence))).hexdigest()
             signature = ask(LABEL + canonical({"binding": binding, "evidence_sha256": digest}))
         except SignetError as err:
             raise EvidenceNotSigned(f"SIGNET did not sign: {err}") from None

@@ -20,9 +20,9 @@ from typing import Any
 from . import sandbox, seatwire
 
 #: The only calls Warden may make on a seat, and the only attributes it may set.
-METHODS = frozenset({"propose", "finish", "decide", "describe_skipped"})
+METHODS = frozenset({"propose", "finish", "decide", "decide_signed", "describe_skipped"})
 #: Optional parts of a seat Warden looks for; the runner reports which ones this seat has.
-OPTIONAL = ("scope", "describe_skipped")
+OPTIONAL = ("scope", "describe_skipped", "decide_signed")
 ATTRIBUTES = frozenset({"scope"})
 
 

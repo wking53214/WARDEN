@@ -230,7 +230,7 @@ def test_evidence_signet_cannot_carry_is_refused_and_not_guessed_at():
         sign = evidence_sign.open_signer(folder / "s")
         for bad in ({"x": 1.5}, {"x": 2 ** 60}, {"x": "\ud800"}, {"x": object()}):
             with pytest.raises(evidence_sign.EvidenceNotSigned, match="cannot be written"):
-                sign(bad, "a..b")
+                sign(bad, "run-1", "a..b")
     finally:
         listener.close()
         shutil.rmtree(folder)

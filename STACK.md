@@ -80,7 +80,7 @@ own; none is claimed to be the head of any repository's `main`, none is tagged, 
 set that lands works together is checked by the `stack` job in the CNS repository, not here.
 CNS is the exception: `pyproject.toml` pins it by the tag `v4.5.1`, spelled the same way in every repository of the
 circuit, and its row gives the commit the tag is (a lightweight tag, so the row gives the commit it points at).
-The ASSAY commit (`f16c2ec`, 0.11.10) has its cns extra at the CNS v4.4.0 tag, one release behind the pin here. The JUDGE commit (`1004385`, 0.28.0) depends on CNS at the v4.4.0 tag, also behind it; Judge is installed with `--no-deps`, so CNS there is this repository's pin. CNS's stack manifest (`contracts/warden-stack.json`) names the same JUDGE commit, `1004385`, and the same ASSAY, ghost_tools and SWIZZLE commits as the table below. The Judge moved from 0.5.1 to 0.5.3 in an earlier set so that Warden's own `circuit` job exercises the rulings of the Judge that ships.
+The ASSAY commit (`f16c2ec`, 0.11.10) has its cns extra at the CNS v4.4.0 tag, one release behind the pin here. The JUDGE commit (`219ca8c`, 0.28.0) is after the tag `v0.28.0`: it adds the unreleased `judge.signed_seat:SignedJudge`, which `tests/test_evidence_checked.py` seats, and its rules are those of 0.28.0. It depends on CNS at the v4.5.1 tag, the pin here; Judge is installed with `--no-deps`. CNS's stack manifest (`contracts/warden-stack.json`) names its own set, which can be behind the table below. The Judge moved from 0.5.1 to 0.5.3 in an earlier set so that Warden's own `circuit` job exercises the rulings of the Judge that ships.
 `pyproject.toml` pins the `ghost` extra to the same ghost_tools commit, and `tests/test_docs.py` fails if any
 place that states one of them disagrees with the others.
 
@@ -89,7 +89,7 @@ place that states one of them disagrees with the others.
 | ghost_tools | 1.11.0 | `2a550dd47627b84211b68e6b80f895d485361a7a` |
 | SWIZZLE | 0.8.13 | `c55b4dc3af41c8c09786bfb05cbc57dd871adc57` |
 | ASSAY | 0.11.10 | `f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c` |
-| JUDGE | 0.28.0 | `1004385be01cce320017f6f0443a23a3a055f2d4` |
+| JUDGE | 0.28.0 | `219ca8c5ec3653a437ebf5ef5cd611a628ccb930` |
 | CNS | v4.5.1 | `37e336a9ce82f34c26e4e4d7d9ae9666596b5604` |
 
 ASSAY's answer key needs numpy and matplotlib installed normally, with matplotlib's own dependencies (Pillow,

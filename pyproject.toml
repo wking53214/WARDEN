@@ -74,6 +74,7 @@ select = ["E", "F", "W", "B"]
 "tests/test_stability.py" = ["F811"]
 "tests/test_record_mac_cli.py" = ["F811"]
 "tests/test_evidence_sign.py" = ["F811"]
+"tests/test_evidence_checked.py" = ["F811"]
 
 [tool.mypy]
 python_version = "3.11"

@@ -18,11 +18,11 @@ permissions:
 #   ghost_tools 1.11.0 2a550dd47627b84211b68e6b80f895d485361a7a
 #   SWIZZLE     0.8.13  c55b4dc3af41c8c09786bfb05cbc57dd871adc57
 #   ASSAY       0.11.10  f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c
-#   JUDGE       0.28.0  1004385be01cce320017f6f0443a23a3a055f2d4
+#   JUDGE       0.28.0  219ca8c5ec3653a437ebf5ef5cd611a628ccb930
 # These four are the last set this repository's CI tested on its own. None of them is claimed to be the head of any
 # repository's `main`, and a sibling may have moved on. Whether the set that lands works together is checked by the
 # `stack` job in the CNS repository (github.com/wking53214/CNS), not here. The cns extra of the ghost_tools commit is the CNS v4.5.1 tag,
-# the pin here; those of the SWIZZLE and ASSAY commits are at an older tag, behind it (those extras are not installed here). The CNS dependency of the JUDGE commit is the v4.4.0 tag; Judge is
+# the pin here; those of the SWIZZLE and ASSAY commits are at an older tag, behind it (those extras are not installed here). The CNS dependency of the JUDGE commit is the v4.5.1 tag; Judge is
 # installed with --no-deps, so CNS there is the pin of this repository.
 # CNS is pinned by the tag `v4.5.1` in `pyproject.toml` (a lightweight tag that points at the commit 37e336a).
 # The `assay-latest` job is the one place a sibling is taken at its newest commit, on purpose, and it cannot
@@ -71,10 +71,10 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
         with:
           python-version: ${{ matrix.python-version }}
-      - run: pip install -e ".[dev,signed]"  # signed: tests/test_evidence_sign.py runs a real SIGNET
+      - run: pip install -e ".[dev,signed]"  # signed: the tests of signed evidence run a real SIGNET
       # The real Judge seat, so the Judge-seat tests run here instead of skipping. JUDGE 0.28.0
-      # (0880770). Its only runtime dependency is cns, already installed.
-      - run: pip install --no-deps "git+https://github.com/wking53214/JUDGE@1004385be01cce320017f6f0443a23a3a055f2d4"
+      # (219ca8c). Its only runtime dependency is cns, already installed.
+      - run: pip install --no-deps "git+https://github.com/wking53214/JUDGE@219ca8c5ec3653a437ebf5ef5cd611a628ccb930"
       - run: pytest -q -rs
         env:
           ASSAY_ROOT: ${{ github.workspace }}/_assay
@@ -113,9 +113,9 @@ jobs:
       - name: Install gitleaks
         run: .github/scripts/install-gitleaks.sh 8.28.0 a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
       - run: pip install -e ".[dev]"
-      # JUDGE 0.28.0 (1004385): the real Judge decides the smoke test's governed run and holds a protected edit
+      # JUDGE 0.28.0 (219ca8c): the real Judge decides the smoke test's governed run and holds a protected edit
       # for a named human (--real-judge).
-      - run: pip install --no-deps "git+https://github.com/wking53214/JUDGE@1004385be01cce320017f6f0443a23a3a055f2d4"
+      - run: pip install --no-deps "git+https://github.com/wking53214/JUDGE@219ca8c5ec3653a437ebf5ef5cd611a628ccb930"
       # ASSAY's answer key needs numpy and matplotlib: without them its verifier skips those claims and exits 1
       # (the key is then not proven and Ghost is not graded). Exact versions, so a new release cannot move the result.
       - run: pip install numpy==2.5.4 matplotlib==3.11.2
