@@ -74,3 +74,32 @@ def coverage_record(hunks: Mapping[str, list[list[int]]], executed: Optional[Map
         files.append({"file": rel, "hunks": [{"executable": len(g), "executed": sum(n in ran for n in g)}
                                              for g in groups]})
     return {"checked": True, "files": files}
+
+
+#: Past this many changed hunks only the first ones are undone one at a time (A2); the rest are said to be unchecked.
+MAX_REVERTS = 12
+
+
+def revert_variants(start: Mapping[str, bytes], target: Path) -> Optional[list[tuple[str, int, Optional[str]]]]:
+    """For each hunk `changed_hunks` finds, in the same order, the file's text with only that hunk put back as it was
+    (None for a file the change added whole: undoing it removes the file). The hunk number counts from 1 within its
+    file. None when `start` holds no file contents. A2: a claim test that still passes with a hunk undone does not
+    test that hunk."""
+    if start and not any(start.values()):
+        return None
+    out: list[tuple[str, int, Optional[str]]] = []
+    for rel in sorted(changed_hunks(start, target) or {}):
+        now = (Path(target) / rel).read_bytes().decode("utf-8")
+        before = start.get(rel)
+        if before is None:
+            out.append((rel, 1, None))
+            continue
+        executable = _executable(now, rel) or set()
+        old, new = before.decode("utf-8").splitlines(), now.splitlines()
+        old_ke, new_ke = before.decode("utf-8").splitlines(True), now.splitlines(True)
+        number = 0
+        for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+            if tag in ("replace", "insert") and any(n in executable for n in range(j1 + 1, j2 + 1)):
+                number += 1
+                out.append((rel, number, "".join(new_ke[:j1] + old_ke[i1:i2] + new_ke[j2:])))
+    return out
