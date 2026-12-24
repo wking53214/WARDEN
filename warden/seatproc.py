@@ -146,13 +146,15 @@ class IsolatedSeat:
         return self._call("decide", evidence)
 
     def __getattr__(self, name: str) -> Any:
-        """The optional parts the real seat has (`scope`, `describe_skipped`) are there; the others are not,
-        so `hasattr` and `getattr(..., None)` on this stand-in answer as they would on the seat itself."""
+        """The optional parts the real seat has (`scope`, `describe_skipped`, `decide_signed`) are there; the others
+        are not, so `hasattr` and `getattr(..., None)` on this stand-in answer as they would on the seat itself."""
         optional = self.__dict__.get("_optional", frozenset())
         if name == "scope" and "scope" in optional:
             return self.__dict__.get("_scope")
         if name == "describe_skipped" and name in optional:
             return lambda: self._call("describe_skipped")
+        if name == "decide_signed" and name in optional:
+            return lambda *args: self._call("decide_signed", *args)
         raise AttributeError(name)
 
     def __setattr__(self, name: str, value: Any) -> None:

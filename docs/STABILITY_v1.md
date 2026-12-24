@@ -10,7 +10,7 @@ Four things are public: the command line, the exit codes, the run record and the
 
 Warden has four commands: `tagteam`, `keep`, `chronicle` and `audit`. Each option below keeps its name and its meaning.
 
-- `tagteam`: `--verbose`, `--ghost-root`, `--drafter`, `--claim-commit`, `--claim-repo`, `--claim-diff`, `--claim-subject`, `--claim-author`, `--claim-test`, `--judge`, `--finisher`, `--isolate-seats`, `--no-isolation`, `--max-cycles`, `--ghost-timeout`, `--suite-timeout`, `--suite-runner`, `--suite-always`, `--seat-timeout`, `--swizzle-root`, `--assay-root`, `--allow-uncommitted-instruments`, `--assay-floor`, `--from-ghost`, `--stack`, `--join`, `--ghost-external`, `--stack-manifest`, `--cns`, `--authorize`, `--reason`, `--approval`, `--scope`, `--receipt`, `--chronicle`, `--reuse-chronicle-suite`, `--record-key-file`, `--record-key-env`, `--sign-evidence`, `--signet-uid`
+- `tagteam`: `--verbose`, `--ghost-root`, `--drafter`, `--claim-commit`, `--claim-repo`, `--claim-diff`, `--claim-subject`, `--claim-author`, `--claim-test`, `--judge`, `--finisher`, `--isolate-seats`, `--no-isolation`, `--max-cycles`, `--ghost-timeout`, `--suite-timeout`, `--suite-runner`, `--suite-always`, `--seat-timeout`, `--swizzle-root`, `--assay-root`, `--allow-uncommitted-instruments`, `--assay-floor`, `--from-ghost`, `--stack`, `--join`, `--ghost-external`, `--stack-manifest`, `--cns`, `--authorize`, `--reason`, `--approval`, `--scope`, `--receipt`, `--chronicle`, `--reuse-chronicle-suite`, `--record-key-file`, `--record-key-env`, `--sign-evidence`, `--signet-uid`, `--evidence-registry`, `--evidence-root-key`, `--evidence-registry-min-version`
 - `keep`: `--verbose`, `--digest`, `--authorize`, `--reason`, `--approval`, `--chronicle`
 - `chronicle`: `--verbose`, `--origin`
 - `audit`: `--verbose`, `--ghost-root`, `--from-ghost`, `--authorize`, `--reason`, `--approval`
@@ -47,6 +47,7 @@ The contract number is `"1"`. A seat is a class named as MODULE:FACTORY. It decl
 
 - The Drafter has `propose`, the Finisher has `finish`, the Judge has `decide`.
 - A seat may also have `scope` (Warden tells it the grant's scope) and `describe_skipped`. Warden uses them only if they are there.
+- Added in 1.x: a Judge may also have `decide_signed(package, registry_text, root_key, min_version, run, change)`. Warden calls it instead of `decide`, and only when `tagteam` was given `--evidence-registry`; a Judge without it is then refused before anything runs.
 - Isolation changes where a seat runs, not what it is given or what it may return.
 
 ## What is not public

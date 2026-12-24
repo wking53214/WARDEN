@@ -193,6 +193,8 @@ def _resolve_stack(args) -> tuple[list[Path], str]:
         if name in released:
             continue
         if getattr(args, option) is None:
+            if name == "judge" and getattr(args, "evidence_registry", None) is not None:
+                spec = evidence_sign.SIGNED_JUDGE  # the same checkout's Judge that judges only signed evidence
             setattr(args, option, spec)
             paths.append(found[name].resolve())
             used[name] = found[name].resolve()
@@ -686,6 +688,17 @@ def _main(argv: list[str] | None) -> int:
                      help="with --sign-evidence: the number of the account SIGNET runs as. A program of any other "
                           "account at SOCKET is sent nothing")
 
+    p_t.add_argument("--evidence-registry", type=Path, default=None, metavar="FILE",
+                     help="with --sign-evidence: have the Judge itself check the signature before it decides, against "
+                          "SIGNET's key registry in FILE. The Judge is then handed only the signed evidence, so it "
+                          f"must be one that judges nothing else ({evidence_sign.SIGNED_JUDGE}, which --stack then "
+                          "seats). Needs --evidence-root-key")
+    p_t.add_argument("--evidence-root-key", default=None, metavar="HEX",
+                     help="with --evidence-registry: the public root key that must have signed the registry, 64 "
+                          "lower-case hexadecimal characters, from a place other than the registry itself")
+    p_t.add_argument("--evidence-registry-min-version", type=int, default=None, metavar="N",
+                     help="with --evidence-registry: refuse a registry older than version N (default 1)")
+
     p_k = sub.add_parser("keep", parents=[common],
                          help="apply one held unverified result, only with a human grant for its digest")
     p_k.add_argument("path", type=Path)
@@ -991,6 +1004,21 @@ def _tagteam(args) -> int:
             return _stop("USAGE_ERROR", f"--sign-evidence cannot be used: {e}. Nothing was run.")
     elif args.signet_uid is not None:
         return _stop("USAGE_ERROR", "--signet-uid goes with --sign-evidence. Nothing was run.")
+    if (args.evidence_registry is None) != (args.evidence_root_key is None):
+        return _stop("USAGE_ERROR", "--evidence-registry and --evidence-root-key go together: a registry is checked "
+                                    "against a root key you already have. Nothing was run.")
+    if args.evidence_registry is not None:
+        if args.sign_evidence is None:
+            return _stop("USAGE_ERROR", "--evidence-registry goes with --sign-evidence: there is no signature for the "
+                                        "Judge to check without it. Nothing was run.")
+        lowest = args.evidence_registry_min_version
+        try:
+            args.evidence_trust = evidence_sign.read_trust(args.evidence_registry, args.evidence_root_key,
+                                                           1 if lowest is None else lowest)  # used by _run_team
+        except evidence_sign.EvidenceNotSigned as e:
+            return _stop("USAGE_ERROR", f"--evidence-registry cannot be used: {e}. Nothing was run.")
+    elif args.evidence_registry_min_version is not None:
+        return _stop("USAGE_ERROR", "--evidence-registry-min-version goes with --evidence-registry. Nothing was run.")
     problem = _reuse_problem(args)
     if problem:
         return _stop("USAGE_ERROR", f"usage error: {problem}. Nothing was run.")
@@ -1084,6 +1112,11 @@ def _tagteam(args) -> int:
                 drafter = claim_drafter if claiming else seat_for(args.drafter, "The Drafter")
                 finisher = seat_for(args.finisher, "The Finisher")
                 judge = seat_for(args.judge, "The Judge")
+                if getattr(args, "evidence_trust", None) is not None \
+                        and not callable(getattr(judge, evidence_sign.JUDGE_METHOD, None)):
+                    raise ContractMismatch(f"--evidence-registry asks the Judge to check a signature, and {args.judge} "
+                                           f"cannot: it has no {evidence_sign.JUDGE_METHOD}. Name one that can, such "
+                                           f"as {evidence_sign.SIGNED_JUDGE}. Nothing was run.")
                 if args.no_isolation:
                     warnings.append("--no-isolation: the seats and the target's test suite ran in Warden's own "
                                     "process with Warden's own rights.")
@@ -1196,7 +1229,8 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                    record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats,
                    claim_test=(Path(args.claim_test).resolve() if getattr(args, "claim_test", None) else None),
                    ghost_external=tuple(getattr(args, "ghost_external", None) or ()),
-                   evidence_signer=getattr(args, "evidence_signer", None))
+                   evidence_signer=getattr(args, "evidence_signer", None),
+                   evidence_trust=getattr(args, "evidence_trust", None))
     # A seat that print()s, or writes straight to file descriptor 1, must not corrupt the JSON on stdout.
     with runstate.stdout_to_stderr():
         result = team.run(args.path, authorization=auth, findings=findings)

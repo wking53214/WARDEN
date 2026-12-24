@@ -19,10 +19,18 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
   there or refuses, the run ends as ERROR before the Judge is asked and the tree is put back. `--signet-uid UID` names the
   account SIGNET must run as. Refused with `--no-isolation` and without a Judge. New module `warden/evidence_sign.py`, new
   optional extra `signed`, new tests against a real SIGNET in `tests/test_evidence_sign.py`. Without the option nothing
-  changes. The Judge seated in the loop does not check the signature yet; `judge decide` can, from JUDGE's PR #78 on.
+  changes.
+- **`tagteam --evidence-registry FILE --evidence-root-key HEX` has the Judge check that signature before it decides** (step 3,
+  owner's OK of 2026-12-23). The Judge must be one with `decide_signed` (`judge.signed_seat:SignedJudge`, which `--stack` then
+  seats; another is refused before anything runs). It is handed only the signed evidence, and the loop, not the signer, tells
+  it the run and the change. A missing, edited, old or untrusted signature is INSUFFICIENT, never ACCEPT.
+  `--evidence-registry-min-version N` refuses an older registry. `docs/LIMITS.md` says what this does not catch. New
+  `tests/test_evidence_checked.py`: a real SIGNET, the real Judge and the attacks. Without the options nothing changes.
 
 ### Changed
 
+- The tested JUDGE moves from `1004385` to `219ca8c5ec3653a437ebf5ef5cd611a628ccb930` (JUDGE PR #79, still 0.28.0), in `.github/workflows/tests.yml`, `STACK.md` and
+  `docs/WHAT_WORKS.md`. It adds `judge.signed_seat:SignedJudge`; its rules are unchanged.
 - The CNS pin moves from `v4.4.0` to `v4.5.1` (`37e336a9ce82f34c26e4e4d7d9ae9666596b5604`, a lightweight tag). The `cns` package is the same in both but
   for its version string, so no Warden code changes and the version stays 1.2.0. Changed: `pyproject.toml`, the docs and the
   CI comments that state the pin, and the pin text in `tests/test_docs.py`.

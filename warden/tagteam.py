@@ -45,6 +45,7 @@ from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
 from .deletion import commented_variant, is_deletion, keep_variant, removal_rows, stamp_now
+from . import evidence_sign
 from .evidence_sign import EvidenceNotSigned, Signer as EvidenceSigner
 from .ghost import GhostCrashed, GhostRefused, _clean as _plain, defects_from_ghost, scan as ghost_scan
 from .textio import clip as _clip
@@ -232,9 +233,15 @@ class TagTeam:
         claim_test: Optional[Path] = None,
         ghost_external: Sequence[str] = (),
         evidence_signer: Optional[EvidenceSigner] = None,
+        evidence_trust: Optional[evidence_sign.Trust] = None,
     ) -> None:
         #: Has the Judge's evidence signed before the Judge is asked (see evidence_sign.py). None: it is not signed.
         self.evidence_signer = evidence_signer
+        #: With it the Judge is handed only the signed package, and this to check it against. None: plain evidence.
+        self.evidence_trust = evidence_trust
+        if evidence_trust is not None and (evidence_signer is None
+                                           or not callable(getattr(judge, evidence_sign.JUDGE_METHOD, None))):
+            raise ValueError("evidence_trust needs an evidence_signer and a Judge with decide_signed")
         #: Let an instrument root that is not a git checkout with a readable version run (see
         #: `isolation.verify_root`). Off: such a root is refused. On: it runs, the run record says so, and the run
         #: is never a plain ACCEPT (`instrument_provenance` is unmeasured).
@@ -579,15 +586,22 @@ class TagTeam:
             ghost_baseline_before=self._baseline_first, ghost_baseline_after=self._baseline_last,
             finisher_ran=finisher_ran, **extra)
         self._evidence = evidence
+        run, change = evidence_sign.new_run(), f"{self._baseline_fp}..{_fingerprint(target)}"
         if self.evidence_signer is not None:
             # Before the Judge is asked: evidence that cannot be signed is never handed on, and the run ends as ERROR.
-            self._evidence_signature = self.evidence_signer(dataclasses.asdict(evidence),
-                                                            f"{self._baseline_fp}..{_fingerprint(target)}")
+            self._evidence_signature = self.evidence_signer(dataclasses.asdict(evidence), run, change)
         # A Judge that raises, or answers with the wrong kind of thing or an unknown label, has approved
         # nothing: the error ends the run (ERROR) and the whole tree is put back like any other non-accept.
         assert self.judge is not None  # _judge is only reached when a Judge is seated
         with self._seated("The Judge"), watch(target, "The Judge"):
-            verdict = self.judge.decide(evidence)
+            if self.evidence_trust is None:
+                verdict = self.judge.decide(evidence)
+            else:
+                trust = self.evidence_trust
+                package = {**(self._evidence_signature or {}),
+                           "evidence": evidence_sign.printed(dataclasses.asdict(evidence))}
+                verdict = getattr(self.judge, evidence_sign.JUDGE_METHOD)(
+                    package, trust.registry_text, trust.root_key, trust.min_version, run, change)
         reasons = getattr(verdict, "reasons", None)
         if not isinstance(getattr(verdict, "decision", None), str) or not isinstance(reasons, (tuple, list)) \
                 or not all(isinstance(r, str) for r in reasons):
