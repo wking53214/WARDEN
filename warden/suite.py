@@ -42,7 +42,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import ClassVar, Optional, Sequence
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 from cns.suite import SuiteRun  # the shared row: cns 2.0.0
@@ -358,7 +358,10 @@ class PytestSuiteRun(SuiteRun):
     skip_reasons: Optional[tuple[tuple[str, str], ...]] = None
     #: Only when asked (`cover_files`): for each named file (relative to the target), the line numbers the run executed.
     #: None: not asked, or the cover plugin's file could not be read.
-    executed: Optional[dict] = None
+    #: Not a dataclass field, on purpose: `dataclasses.asdict` of a run is what goes into the evidence, the claim row
+    #: and the run record, and the Judge refuses a suite record that has a field it does not know. `_run_pytest` sets it
+    #: on the one run that was asked for it; `dataclasses.replace` and `asdict` do not carry it.
+    executed: ClassVar[Optional[dict]] = None
 
     def describe(self) -> str:
         text = super().describe()
@@ -648,11 +651,13 @@ def _run_pytest(target: Path, python: str, timeout: float = DEFAULT_TIMEOUT, con
     if confine and not reason and code != 0 and red and _refused_write(stdout, stderr):
         source = _refused_editable_read(stdout, stderr, python, env, Path(target))
         reason = _EDITABLE_READ_HINT.format(source=source) if source else _REFUSED_WRITE_HINT
-    return PytestSuiteRun(ran=True, passed=report["passed"], failed=report["failed"], errors=report["errors"],
-                          skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
-                          exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
-                          test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"],
-                          executed=executed)
+    run = PytestSuiteRun(ran=True, passed=report["passed"], failed=report["failed"], errors=report["errors"],
+                         skipped=report["skipped"], xfailed=report["xfailed"], xpassed=report["xpassed"],
+                         exit_code=code, reason=reason, failed_ids=tuple(report["failed_ids"]),
+                         test_outcomes=report["test_outcomes"], skip_reasons=report["skip_reasons"])
+    if executed is not None:
+        object.__setattr__(run, "executed", executed)  # not a field: see `PytestSuiteRun.executed`
+    return run
 
 
 def _read_cover(path: Path, nonce: str) -> Optional[dict]:
