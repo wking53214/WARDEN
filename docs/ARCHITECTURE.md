@@ -69,6 +69,7 @@ The table below is generated from each module's own docstring by `tools/gen_docs
 | `warden.cli` | warden: govern a change: observe, authorize, gate on the suite, record. |
 | `warden.deletion` | The removal gate: code is commented out only after two opposite tests pass. |
 | `warden.epistemic` | Truthful epistemic language. |
+| `warden.evidence_sign` | Optional: have SIGNET sign the evidence Warden hands the Judge, naming the run and the change it is for. |
 | `warden.ghost` | Ghost Tools consumer. |
 | `warden.gitstate` | What git says about a folder, asked in a way that cannot change it or run its code. |
 | `warden.guard` | The seams: what Warden checks about its own seat-fillers instead of trusting them. |

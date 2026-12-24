@@ -43,6 +43,9 @@ dev = ["pytest>=8", "ruff==0.17.1", "mypy==2.4.0"]
 # (ghost_tools 1.11.0); to bump it, change the SHA and
 # note the version it corresponds to here, and the same SHA in .github/workflows/tests.yml and STACK.md.
 ghost = ["ghost-tools @ git+https://github.com/wking53214/ghost_tools@2a550dd47627b84211b68e6b80f895d485361a7a"]
+# warden.evidence_sign asks SIGNET to sign the Judge's evidence (`tagteam --sign-evidence`). Optional: without the extra
+# that option is a usage error and nothing else changes. A full SIGNET commit, the same one JUDGE's `signed` extra pins.
+signed = ["signet @ git+https://github.com/wking53214/SIGNET.git@f76b4ef5bb88b5e6888a247630b04db53c3237bc"]  # SIGNET 0.1.0
 
 [tool.setuptools]
 packages = ["warden", "warden.horsemen"]
@@ -70,6 +73,7 @@ select = ["E", "F", "W", "B"]
 "tests/test_isolation_default.py" = ["F811"]
 "tests/test_stability.py" = ["F811"]
 "tests/test_record_mac_cli.py" = ["F811"]
+"tests/test_evidence_sign.py" = ["F811"]
 
 [tool.mypy]
 python_version = "3.11"
@@ -78,3 +82,8 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 no_implicit_optional = true
 check_untyped_defs = true
+
+# SIGNET ships no type information; Warden imports it only inside warden/evidence_sign.py, and only when asked to sign.
+[[tool.mypy.overrides]]
+module = ["signet", "signet.*"]
+ignore_missing_imports = true

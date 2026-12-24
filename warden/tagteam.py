@@ -45,6 +45,7 @@ from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
 from .deletion import commented_variant, is_deletion, keep_variant, removal_rows, stamp_now
+from .evidence_sign import EvidenceNotSigned, Signer as EvidenceSigner
 from .ghost import GhostCrashed, GhostRefused, _clean as _plain, defects_from_ghost, scan as ghost_scan
 from .textio import clip as _clip
 from .guard import (FORBIDDEN_DIRS, iter_tree, SeatBrokeCharter, Snapshot, _RESTORE_LIMIT, hooks_dirs, is_protected,
@@ -174,6 +175,8 @@ class TagTeamResult:
     held_tree_digest: Optional[str] = None
     #: The Evidence handed to the Judge, kept so the record can carry it. None when no Judge was asked.
     evidence: Optional[Evidence] = None
+    #: What SIGNET signed about that Evidence ({"binding", "signature"}, see evidence_sign.py). None when not asked to.
+    evidence_signature: Optional[dict] = None
     #: The Finisher's applied change as a cycle (its files before and after), when one stands.
     finish_cycle: Optional[Cycle] = None
     #: Every suite pass of the run, in order: {"pass", "when", "tree_digest", "reused_from", "result"}. A pass on a
@@ -228,7 +231,10 @@ class TagTeam:
         confine_suite: bool = False,
         claim_test: Optional[Path] = None,
         ghost_external: Sequence[str] = (),
+        evidence_signer: Optional[EvidenceSigner] = None,
     ) -> None:
+        #: Has the Judge's evidence signed before the Judge is asked (see evidence_sign.py). None: it is not signed.
+        self.evidence_signer = evidence_signer
         #: Let an instrument root that is not a git checkout with a readable version run (see
         #: `isolation.verify_root`). Off: such a root is refused. On: it runs, the run record says so, and the run
         #: is never a plain ACCEPT (`instrument_provenance` is unmeasured).
@@ -329,6 +335,7 @@ class TagTeam:
         self._skipped: list[str] = []
         self._skipped_more = 0
         self._evidence: Optional[Evidence] = None
+        self._evidence_signature: Optional[dict] = None
         #: Ghost's own severity word for every finding id seen in this run (critical, major, minor,
         #: informational), as the scanner said it, apart from Warden's remapped `Defect.severity`.
         self._ghost_words: dict[str, str] = {}
@@ -414,6 +421,10 @@ class TagTeam:
         elif isinstance(err, SuiteChangedSource):
             decision, said = "INCONCLUSIVE", f"The run stopped: {str(err) or SOURCE_CHANGED_NOTE}."
             self._down.add("suite")
+        elif isinstance(err, EvidenceNotSigned):
+            decision = "ERROR"
+            said = (f"The evidence for the Judge was not signed: {err}. The Judge was not asked and nothing was "
+                    "approved.")
         elif isinstance(err, runstate.SeatTimedOut):
             decision = "ERROR"
             said = f"{err}. The run was stopped and nothing was approved."
@@ -568,6 +579,10 @@ class TagTeam:
             ghost_baseline_before=self._baseline_first, ghost_baseline_after=self._baseline_last,
             finisher_ran=finisher_ran, **extra)
         self._evidence = evidence
+        if self.evidence_signer is not None:
+            # Before the Judge is asked: evidence that cannot be signed is never handed on, and the run ends as ERROR.
+            self._evidence_signature = self.evidence_signer(dataclasses.asdict(evidence),
+                                                            f"{self._baseline_fp}..{_fingerprint(target)}")
         # A Judge that raises, or answers with the wrong kind of thing or an unknown label, has approved
         # nothing: the error ends the run (ERROR) and the whole tree is put back like any other non-accept.
         assert self.judge is not None  # _judge is only reached when a Judge is seated
@@ -753,6 +768,7 @@ class TagTeam:
                 ghost_baseline=self._baseline_report(),
                 drafter_skipped=self._skipped_lines(), informational=tuple(self._info),
                 attacks=self._attacks, evidence=self._evidence, finish_cycle=finish_cycle,
+                evidence_signature=self._evidence_signature,
                 suite_passes=tuple(self._suite_passes), ghost_words=dict(self._ghost_words),
                 removals=tuple(self._removals))
 
