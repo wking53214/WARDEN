@@ -5,13 +5,31 @@ and the version in `warden/__init__.py` (read by `pyproject.toml`) is the single
 The seat contract (`warden.CONTRACT`) is `"1"` throughout and has not changed.
 
 Release tags exist up to `v0.12.0` (an annotated tag that peels to `72e5745`), and one more, `v0.16.5` (created 2026-11-05 on commit `8f808d9`); `v0.8.0` and `v0.9.0` also exist, and so does `v1.0.0` (on `0339c09`, checked 2026-12-09); the `0.13.x` releases are not tagged, and
-`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists, as do `v1.1.0` (on `2a0de6d`, checked 2026-12-21), `v1.2.0` (on `cfb7c72`, checked 2026-12-23) and `v1.3.0` (on `1a2bd3b`, checked 2026-12-28); `v1.4.0` is created by the owner on the commit that merges the 1.4.0 release pull request, so it does not exist until then. The
+`0.14.0` is not tagged either, nor are `0.15.0`, `0.15.1`, `0.16.0`, `0.16.1`, `0.16.2`, `0.16.3`, `0.16.4`, `0.16.6`, `0.17.0`, `0.18.0`, `0.19.0` and `0.20.0`. From 1.0.0 every release is tagged: the owner creates each tag on the commit that merges the release pull request, and `v1.0.0` exists, as do `v1.1.0` (on `2a0de6d`, checked 2026-12-21), `v1.2.0` (on `cfb7c72`, checked 2026-12-23) and `v1.3.0` (on `1a2bd3b`, checked 2026-12-28) and `v1.4.0` (on `a7cb2c6`, checked 2026-12-29; do not pin it, see 1.4.1); `v1.4.1` is created by the owner on the commit that merges the 1.4.1 release pull request, so it does not exist until then. The
 older `v0.10.0` tag does not match its tree: it points at a tree whose `__version__` is `0.9.0`. Tagging is the owner's
 decision, and the repositories that pin Warden (Judge, and the released Drafter, Burnish and WATCHER_MCU) pin it by full commit SHA, not by tag.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-29
+
+`CONTRACT` is still `"1"`. Tagged `v1.4.1` by the owner on the merge commit of this release (see the tag sentence above).
+The claim-test hardening that 1.4.0 carried is taken out. The code under `warden/` is that of 1.3.0 except for the version.
+
+### Removed
+
+- **The claim-test hardening (#108), released in 1.4.0.** The owner decided on 2026-12-10 not to ship it, because it
+  missed the pass mark set before the test (CIRCUIT-benchmark, `runs/claim-hardening-RESULT.md`, and Addendum 9 of
+  `runs/claim-hardening-PREREGISTRATION.md`);
+  it was merged on 2026-12-24 without that decision in view. JUDGE took its half out on 2026-12-29 (JUDGE #85), and the
+  owner confirmed the same day that Warden's half comes out too. A run no longer records `changed_lines`, `hunk_revert`
+  or `mutants`, and no longer makes the extra claim test runs. `warden/claimlines.py` and the five test files added with
+  it are removed. The JUDGE that CI installs moves from `c18cfcf266df9b2ce4b627da30fff510e6d95af8` to
+  `472903e975c00d61554484ce1c2d30d6290cc29e` (0.29.0, after JUDGE #85). No other test edited.
+
 ## [1.4.0] - 2026-12-28
+
+**Do not pin 1.4.0.** It carries work the owner had decided not to ship; 1.4.1 takes it out. The entry below is kept as the record of what the tag holds.
 
 `CONTRACT` is still `"1"`. Tagged `v1.4.0` by the owner on the merge commit of this release (see the tag sentence above).
 The release that makes a weak claim test visible. Beside the claim test's counts, Warden records which changed lines the test ran,
