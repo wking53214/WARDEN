@@ -11,6 +11,10 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+### Changed
+
+- **The tested JUDGE moves to the tag `v0.29.0`, and four notes no longer say a Judge reads the claim test's three records.** From `c18cfcf266df9b2ce4b627da30fff510e6d95af8` to `1841e15c34e0e3752353cbea961bfe281e0d48e5` (still 0.29.0), in `.github/workflows/tests.yml`, `STACK.md` and `docs/WHAT_WORKS.md`. Why: the claim-test hardening in `c18cfcf` was taken out of JUDGE on 2026-12-29 (JUDGE PR #85), before any release. The owner had decided on 2026-12-10 not to ship it, because it missed its pre-registered bar. Warden still records `changed_lines`, `hunk_revert` and `mutants`, as 1.4.0 does; the Judge reads past them. `docs/LIMITS.md`, `docs/REFERENCE.md`, `README.md` and `STACK.md` now say so. No Warden code and no test changed.
+
 ## [1.4.0] - 2026-12-28
 
 `CONTRACT` is still `"1"`. Tagged `v1.4.0` by the owner on the merge commit of this release (see the tag sentence above).
