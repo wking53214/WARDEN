@@ -48,7 +48,7 @@ JUDGE     ACCEPT (stands) · REJECT (whole tree put back) · INSUFFICIENT (repor
 Known limit of the claim seat: the claim test (`--claim-test`) is the claimant's own, and a weak one lets a wrong patch through (6 of 8 wrong patches were accepted in a blind run on 8 sealed cases; see [docs/LIMITS.md](docs/LIMITS.md)).
 
 Each seat declares `requires_contract = "1"` and reads and returns the shared rows defined in
-CNS. Warden imports those rows from CNS (a required dependency, pinned at `v4.5.1`) and makes the decisions with them itself; CNS supplies shapes and decides nothing. Warden tells a Drafter, when one is seated, the grant's scope
+CNS. Warden imports those rows from CNS (a required dependency, pinned at `v5.0.0`) and makes the decisions with them itself; CNS supplies shapes and decides nothing. Warden tells a Drafter, when one is seated, the grant's scope
 (`documentation` or `code`) before it asks it.
 
 **One command runs the circuit.** With a clone of each repository in one folder (names matched
@@ -78,19 +78,19 @@ those folders still must have no uncommitted changes. The manifest is the shape 
 Warden's CI runs against these sibling commits, each a full SHA. They are the last set this repository's CI tested on its
 own; none is claimed to be the head of any repository's `main`, none is tagged, and a sibling may have moved on. Whether the
 set that lands works together is checked by the `stack` job in the CNS repository, not here.
-CNS is the exception: `pyproject.toml` pins it by the tag `v4.5.1`, spelled the same way in every repository of the
+CNS is the exception: `pyproject.toml` pins it by the tag `v5.0.0`, spelled the same way in every repository of the
 circuit, and its row gives the commit the tag is (a lightweight tag, so the row gives the commit it points at).
-The ASSAY commit (`f16c2ec`, 0.11.10) has its cns extra at the CNS v4.4.0 tag, one release behind the pin here. The JUDGE commit (`472903e`, 0.29.0) is after the tag `v0.29.0`: it adds a docstring correction and a record of the claim-test hardening that was merged and taken out again (JUDGE PR #84 and #85), and its rules are those of 0.29.0, which released `judge.signed_seat:SignedJudge`, the seat `tests/test_evidence_checked.py` uses. It depends on CNS at the v4.5.1 tag, the pin here; Judge is installed with `--no-deps`. CNS's stack manifest (`contracts/warden-stack.json`) names its own set, which can be behind the table below. The Judge moved from 0.5.1 to 0.5.3 in an earlier set so that Warden's own `circuit` job exercises the rulings of the Judge that ships.
+The ASSAY commit (`f16c2ec`, 0.11.10) has its cns extra at the CNS v4.4.0 tag, older than the pin here. The JUDGE commit (`472903e`, 0.29.0) is after the tag `v0.29.0`: it adds a docstring correction and a record of the claim-test hardening that was merged and taken out again (JUDGE PR #84 and #85), and its rules are those of 0.29.0, which released `judge.signed_seat:SignedJudge`, the seat `tests/test_evidence_checked.py` uses. It depends on CNS at the v4.5.1 tag, one release behind the pin here; Judge is installed with `--no-deps`. CNS's stack manifest (`contracts/warden-stack.json`) names its own set, which can be behind the table below. The Judge moved from 0.5.1 to 0.5.3 in an earlier set so that Warden's own `circuit` job exercises the rulings of the Judge that ships.
 `pyproject.toml` pins the `ghost` extra to the same ghost_tools commit, and `tests/test_docs.py` fails if any
 place that states one of them disagrees with the others.
 
 | Repository | Version | Commit |
 |---|---|---|
-| ghost_tools | 1.11.0 | `2a550dd47627b84211b68e6b80f895d485361a7a` |
+| ghost_tools | 1.11.0 | `f2ec2f19eaf33d59ee33b4b1cf78fd06288d34a0` |
 | SWIZZLE | 0.8.13 | `c55b4dc3af41c8c09786bfb05cbc57dd871adc57` |
 | ASSAY | 0.11.10 | `f16c2ecd4adeeaefb2bd84d7dbe842efafcfdc1c` |
 | JUDGE | 0.29.0 | `472903e975c00d61554484ce1c2d30d6290cc29e` |
-| CNS | v4.5.1 | `37e336a9ce82f34c26e4e4d7d9ae9666596b5604` |
+| CNS | v5.0.0 | `728eda653956865dd3032104d355780191fae8de` |
 
 ASSAY's answer key needs numpy and matplotlib installed normally, with matplotlib's own dependencies (Pillow,
 `packaging` and the rest). Installing them with `--no-deps` leaves 56 of the 60 claims proven, so the key is NOT PROVEN
