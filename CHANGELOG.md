@@ -11,6 +11,14 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+### Changed
+
+- The CNS pin moves from `v4.5.1` to `v5.0.0` (`728eda653956865dd3032104d355780191fae8de`, a lightweight tag). Every breaking
+  change in 5.0.0 is in `cns_composition`, which Warden does not import; the `cns` package is the same but for its version.
+- The ghost_tools pin moves from `2a550dd` to `f2ec2f1` (still 1.11.0), whose `cns` extra is also CNS `v5.0.0`: CNS's
+  repin refuses a circuit whose repositories pin two CNS releases. The two commits differ only in that pin text, so no
+  detector changes. ghost_tools 1.12.0, which does change what is reported, is not taken here.
+
 ### Fixed
 
 - Tests only: `test_a_confined_suite_runs_green_and_leaves_the_tree_as_it_found_it` looked for leftover scratch folders in the machine's shared temp folder, so it failed when another test had one open at that moment (seen on 2026-12-29 with four test workers). It now looks in a temp folder of its own, and for anything left there, not only a scratch folder.
