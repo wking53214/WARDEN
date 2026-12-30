@@ -422,13 +422,15 @@ def test_local_socket_pairs_work_but_the_network_does_not():
 
 
 @needs_limits
-def test_a_confined_suite_runs_green_and_leaves_the_tree_as_it_found_it(tmp_path):
+def test_a_confined_suite_runs_green_and_leaves_the_tree_as_it_found_it(tmp_path, monkeypatch):
     target = _suite_target(tmp_path, SUITE_OK)
+    temp = tmp_path / "temp"  # this test's own temp folder: the shared one can hold another running test's scratch folder
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
     run = run_suite(target, sys.executable, 120, "pytest", confine=True)
     assert run.ran and run.green and run.passed == 2, run.describe()
     assert not (target / ".ruff_cache").exists() and not (target / ".mypy_cache").exists()  # made only for the rules
-    scratch = [p for p in Path(tempfile.gettempdir()).glob("warden-suite-scratch-*")]
-    assert scratch == []
+    assert list(temp.iterdir()) == []
 
 
 SUITE_WRITES = '''

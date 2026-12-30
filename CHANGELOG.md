@@ -11,6 +11,10 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+### Fixed
+
+- Tests only: `test_a_confined_suite_runs_green_and_leaves_the_tree_as_it_found_it` looked for leftover scratch folders in the machine's shared temp folder, so it failed when another test had one open at that moment (seen on 2026-12-29 with four test workers). It now looks in a temp folder of its own, and for anything left there, not only a scratch folder.
+
 ## [1.4.1] - 2026-12-29
 
 `CONTRACT` is still `"1"`. Tagged `v1.4.1` by the owner on the merge commit of this release (see the tag sentence above).
