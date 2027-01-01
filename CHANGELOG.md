@@ -17,7 +17,15 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
   change in 5.0.0 is in `cns_composition`, which Warden does not import; the `cns` package is the same but for its version.
 - The ghost_tools pin moves from `2a550dd` to `f2ec2f1` (still 1.11.0), whose `cns` extra is also CNS `v5.0.0`: CNS's
   repin refuses a circuit whose repositories pin two CNS releases. The two commits differ only in that pin text, so no
-  detector changes. ghost_tools 1.12.0, which does change what is reported, is not taken here.
+  detector changes. ghost_tools 1.12.0, which does change what is reported, is taken in the entry below.
+- The ghost_tools pin moves from `f2ec2f1` (1.11.0) to `6df7689` (1.12.0, after its tag `v1.12.0`), so Ghost's findings change.
+  It reports the ten defects SWIZZLE 0.8.13 plants that 1.11.0 missed (SQL built one step back, hollow exception handlers, TLS
+  checks off by default, and others), and no longer reports errors raised inside loops, `@overload` signatures or packages that
+  are declared in other manifests. Measured on 2026-12-31 with the flags Warden passes, applying the Judge's rule for Ghost's
+  findings: of 312 merged changes in 40 repositories of this library, none gains a hold or a rejection and 4 lose a hold; of
+  28 CIRCUIT-benchmark patches, none changes. Through Warden and Judge, the ten planted defects went from 1 accepted, 8 held and
+  1 rejected (the holds and the rejection for other findings, not the defect) to 1 held and 9 rejected.
+  The findings a run recorded before this pin are not comparable with those after it. Ghost's opt-in `--orphan-files` is not used.
 
 ### Fixed
 
