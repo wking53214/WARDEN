@@ -628,8 +628,8 @@ def _main(argv: list[str] | None) -> int:
     p_t.add_argument("--approve-skips", type=Path, default=None, metavar="FILE",
                      help="skipped tests you approve in advance, one test id per line, in a file outside the target. "
                           "The Judge no longer holds a change for those, and names them when it accepts; anything "
-                          "else skipped still holds. A test file on a line of its own accounts for skip markers in it that "
-                          "skipped nothing. The name in --authorize is recorded as who approved")
+                          "else skipped still holds. A test file on a line of its own accounts for skip markers in "
+                          "it that skipped nothing. The name in --authorize is recorded as who approved")
     p_t.add_argument("--stack-manifest", type=Path, default=None, metavar="FILE",
                      help="with --stack: a JSON file naming the circuit's checkouts and the commit each must be "
                           "at ({\"schema\": \"warden-stack/1\", \"contract\": \"1\", \"repos\": {name: commit}}). "
