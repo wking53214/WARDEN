@@ -211,6 +211,7 @@ def scan(
     joins: Sequence[Path] = (),
     allow_uncommitted: bool = False,
     externals: Sequence[str] = (),
+    declared_skips: Sequence[str] = (),
 ) -> tuple[dict[str, Any], ...]:
     """Read-only Ghost Tools scan. Does not operate, does not write a ledger.
 
@@ -248,6 +249,10 @@ def scan(
         # Ghost's --external (ghost_tools 1.11.0): a package the operator declares third-party, so a guarded import of
         # it is not counted as an unchecked boundary. The operator's choice, named in the run's notes.
         cmd += ["--external", str(name)]
+    for name in declared_skips:
+        # Ghost's --declared-skip: a test file whose skipped tests a person approved (--approve-skips), so they are not
+        # counted as an unchecked boundary. Needs a ghost_tools that has the option.
+        cmd += ["--declared-skip", str(name)]
     try:
         proc = run_instrument(cmd, roots=[ghost_tools_root], timeout=ghost_timeout,
                               packages={"ghost_buster": ghost_tools_root}, allow_uncommitted=allow_uncommitted)

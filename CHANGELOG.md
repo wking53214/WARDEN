@@ -11,6 +11,12 @@ decision, and the repositories that pin Warden (Judge, and the released Drafter,
 
 ## [Unreleased]
 
+### Added
+
+- `tagteam --approve-skips FILE`: skipped tests the person in `--authorize` approves in advance (the owner's ruling of
+  2027-01-02). The Judge no longer holds a code change for them and names them when it accepts. Needs CNS 5.1.0 and a
+  ghost_tools with `--declared-skip`, neither released yet; the pins here are not moved.
+
 ### Changed
 
 - The CNS pin moves from `v4.5.1` to `v5.0.0` (`728eda653956865dd3032104d355780191fae8de`, a lightweight tag). Every breaking
