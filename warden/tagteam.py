@@ -40,7 +40,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Sequence, Tuple
 
-from . import gitstate, held, runstate, textio
+from . import approved_skips as skip_approval, gitstate, held, runstate, textio
 from .authorization import Authorization, Unauthorized, is_stack_actor
 from . import chronicle
 from .claim import ClaimDrafter
@@ -232,6 +232,7 @@ class TagTeam:
         confine_suite: bool = False,
         claim_test: Optional[Path] = None,
         ghost_external: Sequence[str] = (),
+        approved_skips: Optional[Mapping[str, Any]] = None,
         evidence_signer: Optional[EvidenceSigner] = None,
         evidence_trust: Optional[evidence_sign.Trust] = None,
     ) -> None:
@@ -290,6 +291,9 @@ class TagTeam:
         #: Packages the operator declares third-party for Ghost (`--ghost-external`; Ghost's `--external`), so a guarded
         #: import of one is not an unchecked boundary. Named in the notes of every run that uses them.
         self.ghost_external = tuple(ghost_external)
+        #: Skipped tests a named person approved in advance (`--approve-skips`, see `approved_skips.read`), handed to
+        #: the Judge as `Evidence.approved_skips` (CNS 5.1.0). None: nothing was approved.
+        self.approved_skips = approved_skips
 
     def run(
         self,
@@ -399,6 +403,11 @@ class TagTeam:
                 self._notes.append("Ghost was told these packages are third-party, so a guarded import of one is not "
                                    "counted as an unchecked boundary (--ghost-external, the operator's choice): "
                                    + ", ".join(self.ghost_external) + ".")
+            if self.approved_skips is not None:
+                self._notes.append(f"{self.approved_skips['by']} approved {len(self.approved_skips['tests'])} skipped "
+                                   "test(s) in advance (--approve-skips, file sha256 "
+                                   f"{self.approved_skips['sha256'][:12]}). The Judge is told which; Ghost is told "
+                                   "the skips in their files are accounted for.")
             if self.claim_test is not None:
                 # Before anything is applied: a claim test that already passes here shows nothing about the change.
                 self._claim_before = self._claim_run(target, python, "before the change")
@@ -573,6 +582,12 @@ class TagTeam:
             # CNS 4.2.0 and later: one label per listed edit, so the Judge can tell a cycle's edit from a finishing one
             # and a padded list from a real one. Under an older CNS the field is absent and nothing here changes.
             extra["edit_sources"] = tuple(sources)
+        if self.approved_skips is not None:
+            if "approved_skips" in {f.name for f in dataclasses.fields(Evidence)}:
+                extra["approved_skips"] = dict(self.approved_skips)
+            else:
+                notes.append("This CNS has no Evidence.approved_skips field (CNS 5.1.0 adds it), so the Judge was not "
+                             "told which skipped tests were approved.")
         evidence = Evidence(
             target=str(target), scope=authorization.scope if authorization else "",
             cycles=tuple((c.number, c.outcome) for c in cycles), changed=tuple(edits),
@@ -1123,7 +1138,9 @@ class TagTeam:
                 found = ghost_scan(target, ghost_tools_root=self.ghost_tools_root, python=python,
                                    ghost_timeout=self.ghost_timeout, joins=self.joins,
                                    allow_uncommitted=self.allow_uncommitted_instruments,
-                                   **({"externals": self.ghost_external} if self.ghost_external else {}))
+                                   **({"externals": self.ghost_external} if self.ghost_external else {}),
+                                   **({"declared_skips": skip_approval.files(self.approved_skips["tests"])}
+                                      if self.approved_skips is not None else {}))
             self._absorb_ghost(found)
             blind = getattr(found, "blind", None)
             logger.info("ghost scan: %d finding(s)%s", len(found), f", BLIND: {blind}" if blind else "")

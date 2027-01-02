@@ -25,7 +25,7 @@ from pathlib import Path
 
 from . import CONTRACT, __version__
 from .authorization import SIGNATURE, Unauthorized, grant
-from . import approval, evidence_sign, record_mac, signed_approval
+from . import approval, approved_skips, evidence_sign, record_mac, signed_approval
 from . import audit as audit_file, gitstate, held, isolation, runstate, seatproc, textio, versions
 from . import chronicle
 from . import claim as claimseat
@@ -625,6 +625,11 @@ def _main(argv: list[str] | None) -> int:
                           "option: a guarded import of it is an optional dependency, not a boundary to join, so it is "
                           "not reported as a "
                           "gap. Named in the run's notes. Needs ghost_tools 1.11.0 or later")
+    p_t.add_argument("--approve-skips", type=Path, default=None, metavar="FILE",
+                     help="skipped tests you approve in advance, one test id per line, in a file outside the target. "
+                          "The Judge no longer holds a change for those, and names them when it accepts; anything "
+                          "else skipped still holds. A test file on a line of its own accounts for skip markers in "
+                          "it that skipped nothing. The name in --authorize is recorded as who approved")
     p_t.add_argument("--stack-manifest", type=Path, default=None, metavar="FILE",
                      help="with --stack: a JSON file naming the circuit's checkouts and the commit each must be "
                           "at ({\"schema\": \"warden-stack/1\", \"contract\": \"1\", \"repos\": {name: commit}}). "
@@ -978,6 +983,13 @@ def _tagteam(args) -> int:
     if not path.is_dir():
         what = "does not exist" if not path.exists() else "is not a directory"
         return _stop("USAGE_ERROR", f"The target {str(path)!r} {what}. Nothing was run.")
+    args.skip_approval = None
+    if getattr(args, "approve_skips", None) is not None:
+        # Read now, before any seat or test runs.
+        try:
+            args.skip_approval = approved_skips.read(args.approve_skips, path, args.authorize or "")
+        except (approved_skips.ApprovalError, OSError) as e:
+            return _stop("USAGE_ERROR", f"{e}. Nothing was run.")
     if args.receipt is not None:
         receipt_path = Path(args.receipt).expanduser().resolve()
         if receipt_path.is_relative_to(path.resolve()):
@@ -1229,6 +1241,7 @@ def _run_team(args, auth, findings, drafter, finisher, judge, warnings=()) -> in
                    record_suite_environment=chronicle_dir is not None, confine_suite=args.isolate_seats,
                    claim_test=(Path(args.claim_test).resolve() if getattr(args, "claim_test", None) else None),
                    ghost_external=tuple(getattr(args, "ghost_external", None) or ()),
+                   approved_skips=getattr(args, "skip_approval", None),
                    evidence_signer=getattr(args, "evidence_signer", None),
                    evidence_trust=getattr(args, "evidence_trust", None))
     # A seat that print()s, or writes straight to file descriptor 1, must not corrupt the JSON on stdout.

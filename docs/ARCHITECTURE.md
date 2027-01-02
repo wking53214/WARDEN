@@ -61,6 +61,7 @@ The table below is generated from each module's own docstring by `tools/gen_docs
 |---|---|
 | `warden` | Warden: the discipline of change. |
 | `warden.approval` | Checking that a person, not a process, approved a change. |
+| `warden.approved_skips` | Skipped tests a person approved in advance (`--approve-skips FILE`). |
 | `warden.audit` | Rules 5 and 9: the defect audit file, with IDs that never change meaning. |
 | `warden.authorization` | Human authority boundary. |
 | `warden.chronicle` | The chronicle: one line per run, keyed by (origin, base commit, claimed commit); the next run settles its promises. |
